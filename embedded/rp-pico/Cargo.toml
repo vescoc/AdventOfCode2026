@@ -1,0 +1,30 @@
+[package]
+name = "rp-pico"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+authors.workspace = true
+
+[features]
+overclock = []
+temp = []
+
+[dependencies]
+defmt.workspace = true
+static_cell.workspace = true
+cortex-m = { version = "0.7", features = ["inline-asm"] }
+cortex-m-rt = "0.7"
+defmt-rtt = "1"
+embassy-executor = { version = "0.10.0", features = ["defmt", "nightly"] }
+embassy-rp = { version = "0.10.0", features = ["executor-thread", "defmt", "unstable-pac", "time-driver", "critical-section-impl", "rp2040", "binary-info"] }
+embassy-time = "0.5.0"
+embassy-usb = "0.6.0"
+fugit = { version = "0.3", features = ["defmt"] }
+portable-atomic = { version = "1.12", features = ["critical-section"] }
+
+embedded-aoc = { path = "../../common/rs/embedded-aoc", default-features = false, features = ["buffer25k", "defmt", "nonblocking", "day01"] }
+cdcacm-io.workspace = true
+
+[lints]
+workspace = true

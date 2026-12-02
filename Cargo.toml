@@ -1,0 +1,119 @@
+[workspace]
+members = [
+    "common/rs/aoc",
+    "common/rs/ui",
+    "common/rs/bitset",
+    "common/rs/mem",
+    "common/rs/numset",
+     
+    "common/rs/cdcacm-io",
+    "common/rs/embedded-aoc",
+
+    "embedded/aoc-avr",
+    "embedded/aoc-esp32",
+    "embedded/nrf52840-dk",
+    "embedded/rp-pico",
+    "embedded/rp-pico2",
+    "embedded/stm32h743zi-nucleo",
+    "embedded/stm32f3-discovery",
+    "embedded/stm32f411e-disco",
+
+    "days/day01/rs",
+    "days/day01/rsui",
+
+    "days/day02/rs",
+    "days/day02/rsui",
+    
+    "days/day03/rs",
+    "days/day03/rsui",
+    
+    "days/day04/rs",
+    "days/day04/rsui",
+    
+    "days/day05/rs",
+    "days/day05/rsui",
+    
+    "days/day06/rs",
+    "days/day06/rsui",
+    
+    "days/day07/rs",
+    "days/day07/rsui",
+    
+    "days/day08/rs",
+    "days/day08/rsui",
+    
+    "days/day09/rs",
+    "days/day09/rsui",
+    
+    "days/day10/rs",
+    "days/day10/rsui",
+    
+    "days/day11/rs",
+    "days/day11/rsui",
+    
+    "days/day12/rs",
+    "days/day12/rsui",
+    
+]
+resolver = "3"
+
+[workspace.package]
+edition = "2024"
+license = "MIT or Apache-2.0"
+readme = "README.org"
+version = "0.1.0"
+authors = ["vescoc"]
+
+[workspace.dependencies]
+cfg-if = "1"
+dirs = "7"
+reqwest = { version = "0.13", features = ["blocking", "json"] }
+toml = "1.2.3"
+criterion = { version = "0.8", features = ["html_reports"] }
+heapless = "0.9"
+jiff = "1.0.3"
+
+yew = { version = "0.23", features = ["csr"] }
+web-sys = { version = "0.3", features = ["HtmlInputElement", "console"] }
+instant = { version = "0.1", features = ["wasm-bindgen"] }
+
+embedded-io-async = "0.7"
+embedded-io = "0.7"
+embassy-usb = "0.6"
+defmt = "1"
+log = "0.4"
+fugit = "0.3"
+static_cell = "2.1"
+
+aoc = { path = "common/rs/aoc" }
+ui = { path = "common/rs/ui", features = ["wasm-bindgen"] }
+
+cdcacm-io = { path = "common/rs/cdcacm-io" }
+
+day01 = { path = "days/day01/rs", default-features = false }
+day02 = { path = "days/day02/rs", default-features = false }
+day03 = { path = "days/day03/rs", default-features = false }
+day04 = { path = "days/day04/rs", default-features = false }
+day05 = { path = "days/day05/rs", default-features = false }
+day06 = { path = "days/day06/rs", default-features = false }
+day07 = { path = "days/day07/rs", default-features = false }
+day08 = { path = "days/day08/rs", default-features = false }
+day09 = { path = "days/day09/rs", default-features = false }
+day10 = { path = "days/day10/rs", default-features = false }
+day11 = { path = "days/day11/rs", default-features = false }
+day12 = { path = "days/day12/rs", default-features = false }
+
+[workspace.lints.clippy]
+pedantic = "deny"
+large_stack_frames = "deny"
+large_stack_arrays = "deny"
+large_futures = "deny"
+
+[profile.release]
+debug = true
+codegen-units = 1
+lto = 'fat'
+
+[profile.release-abort]
+inherits = "release"
+panic = "abort"

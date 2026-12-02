@@ -1,0 +1,31 @@
+[package]
+name = "day12"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+readme.workspace = true
+authors.workspace = true
+
+[features]
+default = ["input"]
+
+"input" = []
+
+[package.metadata.aoc]
+year = 2026
+day = 12
+
+[dev-dependencies]
+criterion.workspace = true
+
+[build-dependencies]
+aoc.workspace = true
+
+[[bench]]
+name = "bench"
+harness = false
+
+[lints]
+workspace = true
+
+[dependencies]
