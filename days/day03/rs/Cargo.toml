@@ -7,9 +7,10 @@ readme.workspace = true
 authors.workspace = true
 
 [features]
-default = ["input"]
+default = ["input", "rayon"]
 
 "input" = []
+"rayon" = ["dep:rayon"]
 
 [package.metadata.aoc]
 year = 2026
@@ -29,3 +30,4 @@ harness = false
 workspace = true
 
 [dependencies]
+rayon = { workspace = true, optional = true }
