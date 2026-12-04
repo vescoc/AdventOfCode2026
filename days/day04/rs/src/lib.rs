@@ -1,5 +1,8 @@
 #![no_std]
 
+#[cfg(feature = "rayon")]
+use rayon::prelude::*;
+
 const fn color2index(color: u8) -> Option<usize> {
     match color {
         b'?' => None,
@@ -20,29 +23,26 @@ fn barcode_min<const SIZE: usize>(sequence: &[u8], start_length: usize) -> u64 {
         let len = sequence.len();
 
         let mut candidate_sequence = [0; SIZE];
-        'outher: for length in start_length..len {
-            candidate_sequence[..length].copy_from_slice(&sequence[..length]);
-
-            for k in 1..len.div_ceil(length) {
-                for (color, target_color) in candidate_sequence
-                    .iter_mut()
-                    .take(length)
-                    .zip(sequence.iter().skip(k * length))
-                {
-                    if *target_color != b'?' {
-                        if *color == b'?' {
-                            *color = *target_color;
-                        } else if *color != *target_color {
-                            continue 'outher;
-                        }
-                    }
-                }
-            }
-
-            return length as u64;
-        }
-
-        len as u64
+        (start_length..len)
+            .find(move |&length| {
+                candidate_sequence[..length].copy_from_slice(&sequence[..length]);
+                (1..len.div_ceil(length)).all(|k| {
+                    candidate_sequence
+                        .iter_mut()
+                        .take(length)
+                        .zip(sequence.iter().skip(k * length))
+                        .filter(|&(_, &target_color)| target_color != b'?')
+                        .all(|(color, &target_color)| {
+                            if *color == b'?' {
+                                *color = target_color;
+                                true
+                            } else {
+                                *color == target_color
+                            }
+                        })
+                })
+            })
+            .unwrap_or(len) as u64
     }
 }
 
@@ -50,7 +50,13 @@ fn barcode_min<const SIZE: usize>(sequence: &[u8], start_length: usize) -> u64 {
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
 pub fn part_1(data: &str) -> u64 {
-    data.lines()
+    #[cfg(feature = "rayon")]
+    let lines = data.par_lines();
+
+    #[cfg(not(feature = "rayon"))]
+    let lines = data.lines();
+
+    lines
         .map(|line| {
             let sequence = line.as_bytes();
 
