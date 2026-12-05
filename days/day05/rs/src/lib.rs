@@ -123,18 +123,19 @@ fn parse_button(part: &str) -> IResult<&str, Button> {
     .parse(part)
 }
 
-fn push_buttons<const LEVELS: usize, const CUT: u64>(
+fn push_buttons(
     buttons: &[Button],
-    initial_value: u64,
+    cut_check: impl Fn(u64) -> bool,
+    level_check: impl Fn(usize) -> bool,
 ) -> u64 {
     let mut numbers = Set::new();
 
     let mut queue = Deque::new();
-    queue.push_back((0, initial_value)).unwrap();
+    queue.push_back((0, 0)).unwrap();
     while let Some((level, value)) = queue.pop_front() {
         for button in buttons {
             let value = button.apply(value);
-            if value <= CUT && numbers.insert(value).unwrap() && level + 1 < LEVELS {
+            if cut_check(value) && numbers.insert(value).unwrap() && level_check(level + 1) {
                 queue.push_back((level + 1, value)).unwrap();
             }
         }
@@ -143,27 +144,27 @@ fn push_buttons<const LEVELS: usize, const CUT: u64>(
     numbers.into_iter().sum()
 }
 
-fn solve<const LEVELS: usize, const CUT: u64>(data: &str) -> u64 {
+fn solve(data: &str, cut_check: impl Fn(u64) -> bool, level_check: impl Fn(usize) -> bool) -> u64 {
     let buttons = data
         .split_ascii_whitespace()
         .map(|part| parse_button(part).expect("invalid input data").1)
         .collect::<Vec<_>>();
 
-    push_buttons::<LEVELS, CUT>(&buttons, 0)
+    push_buttons(&buttons, cut_check, level_check)
 }
 
 /// # Panics
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
 pub fn part_1(data: &str) -> u64 {
-    solve::<3, { u64::MAX }>(data)
+    solve(data, |_| true, |level| level <= 2)
 }
 
 /// # Panics
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
 pub fn part_2(data: &str) -> u64 {
-    solve::<{ usize::MAX }, 9999>(data)
+    solve(data, |value| value <= 9999, |_| true)
 }
 
 #[cfg(test)]

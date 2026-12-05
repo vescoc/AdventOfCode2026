@@ -1,3 +1,5 @@
+#![no_std]
+
 /// # Panics
 #[cfg_attr(target_os = "none", inline(never))]
 #[allow(clippy::cast_possible_truncation)]

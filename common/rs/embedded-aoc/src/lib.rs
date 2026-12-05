@@ -102,7 +102,7 @@ impl Day {
             #[cfg(feature = "day07")]
             Day::Day07 => Self::to_string(result, day07::part_1(input)),
             #[cfg(feature = "day08")]
-            Day::Day08 => Self::to_string(result, day08::part_1::<1000>(input)),
+            Day::Day08 => Self::to_string(result, day08::part_1(input)),
             #[cfg(feature = "day09")]
             Day::Day09 => Self::to_string(result, day09::part_1(input)),
             #[cfg(feature = "day10")]
