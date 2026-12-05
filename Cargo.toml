@@ -73,6 +73,7 @@ criterion = { version = "0.8", features = ["html_reports"] }
 heapless = "0.9"
 jiff = "1.0.3"
 rayon = "1.12"
+nom = "8"
 
 yew = { version = "0.23", features = ["csr"] }
 web-sys = { version = "0.3", features = ["HtmlInputElement", "console"] }
