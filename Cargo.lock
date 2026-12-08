@@ -1011,6 +1011,7 @@ version = "0.1.0"
 dependencies = [
  "aoc",
  "criterion",
+ "expr",
  "nom",
  "z3",
 ]
@@ -2189,6 +2190,9 @@ dependencies = [
 [[package]]
 name = "expr"
 version = "0.1.0"
+dependencies = [
+ "heapless 0.9.4",
+]
 
 [[package]]
 name = "find-msvc-tools"

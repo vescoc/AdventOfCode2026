@@ -3,12 +3,12 @@ use std::collections::HashMap;
 use z3::ast::{Int, Real};
 use z3::{SatResult, Solver};
 
-use super::{Point2D, parse_instruction, Instruction};
+use super::{Instruction, Point2D, parse_instruction};
 
 /// # Panics
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
-pub fn part_2(data: &str) -> Point2D {
+pub fn part_2(data: &str) -> Point2D<i64> {
     let mut vars = HashMap::new();
     for instruction in data.lines().map(|line| {
         let (_, instruction) = parse_instruction(line).expect("invalid instruction");
@@ -42,13 +42,13 @@ pub fn part_2(data: &str) -> Point2D {
         instruction
     }) {
         match instruction {
-            Instruction::At(id, (x, y)) => {
+            Instruction::At(id, Point2D(x, y)) => {
                 let id = &vars[id];
 
                 solver.assert(Real::eq(&id.0, Real::from_int(&Int::from_i64(x))));
                 solver.assert(Real::eq(&id.1, Real::from_int(&Int::from_i64(y))));
             }
-            Instruction::From(id, (dx, dy), from) => {
+            Instruction::From(id, Point2D(dx, dy), from) => {
                 let id = &vars[id];
                 let from = &vars[from];
 
@@ -90,5 +90,5 @@ pub fn part_2(data: &str) -> Point2D {
             den / num
         });
 
-    (solution[0], solution[1])
+    Point2D(solution[0], solution[1])
 }

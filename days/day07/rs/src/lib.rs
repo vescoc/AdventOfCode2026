@@ -1,7 +1,10 @@
 // #![no_std]
 
+use core::ops;
+
 use std::collections::HashMap;
 
+#[cfg(feature = "z3")]
 pub mod z3;
 
 use nom::branch::alt;
@@ -9,12 +12,75 @@ use nom::bytes::complete::tag;
 use nom::character::complete::{alpha1, one_of, u64 as parse_u64};
 use nom::{IResult, Parser};
 
-type Point2D = (i64, i64);
+use expr::{Expr, Num};
+
+type Float = f32;
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+pub struct Point2D<N>(N, N);
+
+impl Num<Float> for Point2D<Float> {
+    fn is_eq(&self, Point2D(x, y): &Self) -> bool {
+        (self.0 - *x).abs() < 1e-6 && (self.1 - *y).abs() < 1e-6
+    }
+}
+
+impl ops::AddAssign<Point2D<Float>> for Point2D<Float> {
+    fn add_assign(&mut self, Point2D(x, y): Self) {
+        self.0 += x;
+        self.1 += y;
+    }
+}
+
+impl ops::SubAssign<Point2D<Float>> for Point2D<Float> {
+    fn sub_assign(&mut self, Point2D(x, y): Self) {
+        self.0 -= x;
+        self.1 -= y;
+    }
+}
+
+impl ops::MulAssign<Float> for Point2D<Float> {
+    fn mul_assign(&mut self, k: Float) {
+        self.0 *= k;
+        self.1 *= k;
+    }
+}
+
+impl ops::DivAssign<Float> for Point2D<Float> {
+    fn div_assign(&mut self, k: Float) {
+        self.0 /= k;
+        self.1 /= k;
+    }
+}
+
+impl ops::Mul<Point2D<Float>> for Float {
+    type Output = Point2D<Float>;
+
+    fn mul(self, Point2D(x, y): Point2D<Float>) -> Self::Output {
+        Point2D(self * x, self * y)
+    }
+}
+
+impl ops::Div<Float> for Point2D<Float> {
+    type Output = Self;
+
+    fn div(self, k: Float) -> Self::Output {
+        Point2D(self.0 / k, self.1 / k)
+    }
+}
+
+impl ops::Mul<Float> for Point2D<Float> {
+    type Output = Self;
+
+    fn mul(self, k: Float) -> Self::Output {
+        Point2D(self.0 * k, self.1 * k)
+    }
+}
 
 #[derive(Debug, Copy, Clone)]
 enum Instruction<'a> {
-    At(&'a str, Point2D),
-    From(&'a str, Point2D, &'a str),
+    At(&'a str, Point2D<i64>),
+    From(&'a str, Point2D<i64>, &'a str),
     Between(&'a str, &'a str, &'a str),
 }
 
@@ -22,7 +88,25 @@ impl<'a> Instruction<'a> {
     #[must_use]
     pub fn id(&self) -> &'a str {
         match self {
-            Instruction::At(id, ..) | Instruction::From(id, ..) | Instruction::Between(id, ..) => id,
+            Instruction::At(id, ..) | Instruction::From(id, ..) | Instruction::Between(id, ..) => {
+                id
+            }
+        }
+    }
+}
+
+impl<'a> From<Instruction<'a>> for Expr<&'a str, Float, Point2D<Float>, 16> {
+    fn from(instruction: Instruction<'a>) -> Self {
+        match instruction {
+            Instruction::At(id, Point2D(x, y)) => {
+                Expr::new(&[(id, 1.0)], Point2D(x as Float, y as Float))
+            }
+            Instruction::From(id, Point2D(x, y), from) => {
+                Expr::new(&[(id, 1.0), (from, -1.0)], Point2D(x as Float, y as Float))
+            }
+            Instruction::Between(id, a, b) => {
+                Expr::new(&[(id, -2.0), (a, 1.0), (b, 1.0)], Point2D(0.0, 0.0))
+            }
         }
     }
 }
@@ -44,12 +128,12 @@ fn parse_signed(input: &str) -> IResult<&str, i64> {
     Ok((input, value.cast_signed() * sign))
 }
 
-fn parse_point2d(input: &str) -> IResult<&str, Point2D> {
+fn parse_point2d(input: &str) -> IResult<&str, Point2D<i64>> {
     let (input, x) = parse_signed(input)?;
     let (input, _) = tag(",")(input)?;
     let (input, y) = parse_signed(input)?;
 
-    Ok((input, (x, y)))
+    Ok((input, Point2D(x, y)))
 }
 
 fn parse_at<'a>(id: &'a str) -> impl Fn(&'a str) -> IResult<&'a str, Instruction<'a>> {
@@ -89,26 +173,26 @@ fn parse_instruction(input: &str) -> IResult<&str, Instruction<'_>> {
 }
 
 fn get_location<'a>(
-    memory: &mut HashMap<&'a str, Point2D>,
+    memory: &mut HashMap<&'a str, Point2D<i64>>,
     instructions: &HashMap<&'a str, Instruction<'a>>,
     target: &'a str,
-) -> Point2D {
+) -> Point2D<i64> {
     if let Some(result) = memory.get(target) {
         return *result;
     }
 
     let value = match instructions.get(target) {
         Some(Instruction::At(_, value)) => *value,
-        Some(Instruction::From(_, (dx, dy), from)) => {
-            let (x, y) = get_location(memory, instructions, from);
+        Some(Instruction::From(_, Point2D(dx, dy), from)) => {
+            let Point2D(x, y) = get_location(memory, instructions, from);
 
-            (x + dx, y + dy)
+            Point2D(x + dx, y + dy)
         }
         Some(Instruction::Between(_, a, b)) => {
-            let (ax, ay) = get_location(memory, instructions, a);
-            let (bx, by) = get_location(memory, instructions, b);
+            let Point2D(ax, ay) = get_location(memory, instructions, a);
+            let Point2D(bx, by) = get_location(memory, instructions, b);
 
-            (ax.midpoint(bx), ay.midpoint(by))
+            Point2D(ax.midpoint(bx), ay.midpoint(by))
         }
         _ => unreachable!("cannot find '{target}'"),
     };
@@ -118,10 +202,13 @@ fn get_location<'a>(
     value
 }
 
+pub use part_1_r as part_1;
+pub use part_2_expr as part_2;
+
 /// # Panics
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
-pub fn part_1(data: &str) -> Point2D {
+pub fn part_1_r(data: &str) -> Point2D<i64> {
     let instructions = data
         .lines()
         .map(|line| {
@@ -129,12 +216,47 @@ pub fn part_1(data: &str) -> Point2D {
             (instruction.id(), instruction)
         })
         .collect::<HashMap<_, _>>();
-    
+
     let mut memory = HashMap::with_capacity(1024);
     get_location(&mut memory, &instructions, "SHOVEL")
 }
 
-pub use z3::part_2;
+fn solve_expr(data: &str, target: &str) -> Point2D<i64> {
+    let mut exprs = vec![];
+    for line in data.lines() {
+        let instruction = parse_instruction(line).expect("invalid instruction line").1;
+        let expr: Expr<_, _, _, _> = instruction.into();
+        exprs.push(expr);
+    }
+
+    expr::reduce(&mut exprs);
+
+    exprs
+        .into_iter()
+        .filter_map(|expr| expr.solution())
+        .find_map(|(id, Point2D(x, y))| {
+            if id == target {
+                Some(Point2D(x as i64, y as i64))
+            } else {
+                None
+            }
+        })
+        .unwrap()
+}
+
+/// # Panics
+#[cfg_attr(target_os = "none", inline(never))]
+#[must_use]
+pub fn part_1_expr(data: &str) -> Point2D<i64> {
+    solve_expr(data, "SHOVEL")
+}
+
+/// # Panics
+#[cfg_attr(target_os = "none", inline(never))]
+#[must_use]
+pub fn part_2_expr(data: &str) -> Point2D<i64> {
+    solve_expr(data, "X")
+}
 
 #[cfg(test)]
 mod tests {
@@ -151,6 +273,19 @@ D is between E and B";
 
     #[test]
     fn test_part_1() {
-        assert_eq!(part_1(INPUT), (10185, 13797));
+        assert_eq!(part_1(INPUT), Point2D(10185, 13797));
+    }
+
+    #[test]
+    fn test_part_1_r_vs_expr() {
+        assert_eq!(part_1_r(INPUT), part_1_expr(INPUT));
+    }
+
+    #[cfg(all(feature = "input", feature = "z3"))]
+    #[test]
+    fn test_part_2_z3_vs_expr() {
+        let input = include_str!("../../input");
+        
+        assert_eq!(z3::part_2(input), part_2_expr(input));
     }
 }

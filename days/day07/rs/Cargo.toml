@@ -10,6 +10,7 @@ authors.workspace = true
 default = ["input"]
 
 "input" = []
+"z3" = ["dep:z3"]
 
 [package.metadata.aoc]
 year = 2026
@@ -30,4 +31,5 @@ workspace = true
 
 [dependencies]
 nom.workspace = true
-z3.workspace = true
+expr.workspace = true
+z3 = { workspace = true, optional = true }

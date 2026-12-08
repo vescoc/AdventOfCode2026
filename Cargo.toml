@@ -94,6 +94,7 @@ aoc = { path = "common/rs/aoc" }
 ui = { path = "common/rs/ui", features = ["wasm-bindgen"] }
 
 numset = { path = "common/rs/numset" }
+expr = { path = "common/rs/expr" }
 
 cdcacm-io = { path = "common/rs/cdcacm-io" }
 
