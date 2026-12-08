@@ -1,0 +1,94 @@
+use std::collections::HashMap;
+
+use z3::ast::{Int, Real};
+use z3::{SatResult, Solver};
+
+use super::{Point2D, parse_instruction, Instruction};
+
+/// # Panics
+#[cfg_attr(target_os = "none", inline(never))]
+#[must_use]
+pub fn part_2(data: &str) -> Point2D {
+    let mut vars = HashMap::new();
+    for instruction in data.lines().map(|line| {
+        let (_, instruction) = parse_instruction(line).expect("invalid instruction");
+        instruction
+    }) {
+        match instruction {
+            Instruction::At(id, _) => {
+                vars.entry(id)
+                    .or_insert_with(|| (Real::fresh_const(id), Real::fresh_const(id)));
+            }
+            Instruction::From(id, _, from) => {
+                vars.entry(id)
+                    .or_insert_with(|| (Real::fresh_const(id), Real::fresh_const(id)));
+                vars.entry(from)
+                    .or_insert_with(|| (Real::fresh_const(from), Real::fresh_const(from)));
+            }
+            Instruction::Between(id, a, b) => {
+                vars.entry(id)
+                    .or_insert_with(|| (Real::fresh_const(id), Real::fresh_const(id)));
+                vars.entry(a)
+                    .or_insert_with(|| (Real::fresh_const(a), Real::fresh_const(a)));
+                vars.entry(b)
+                    .or_insert_with(|| (Real::fresh_const(b), Real::fresh_const(b)));
+            }
+        }
+    }
+
+    let solver = Solver::new();
+    for instruction in data.lines().map(|line| {
+        let (_, instruction) = parse_instruction(line).expect("invalid instruction");
+        instruction
+    }) {
+        match instruction {
+            Instruction::At(id, (x, y)) => {
+                let id = &vars[id];
+
+                solver.assert(Real::eq(&id.0, Real::from_int(&Int::from_i64(x))));
+                solver.assert(Real::eq(&id.1, Real::from_int(&Int::from_i64(y))));
+            }
+            Instruction::From(id, (dx, dy), from) => {
+                let id = &vars[id];
+                let from = &vars[from];
+
+                solver.assert(Real::eq(
+                    &id.0,
+                    &from.0 + Real::from_int(&Int::from_i64(dx)),
+                ));
+                solver.assert(Real::eq(
+                    &id.1,
+                    &from.1 + Real::from_int(&Int::from_i64(dy)),
+                ));
+            }
+            Instruction::Between(id, a, b) => {
+                let id = &vars[id];
+                let a = &vars[a];
+                let b = &vars[b];
+
+                solver.assert(Real::eq(
+                    &id.0,
+                    (&a.0 + &b.0) / Real::from_int(&Int::from_i64(2)),
+                ));
+                solver.assert(Real::eq(
+                    &id.1,
+                    (&a.1 + &b.1) / Real::from_int(&Int::from_i64(2)),
+                ));
+            }
+        }
+    }
+
+    assert!(SatResult::Sat == solver.check(), "no solutions");
+
+    let x = &vars["X"];
+    let solution = solver
+        .solutions([&x.0, &x.1], true)
+        .next()
+        .unwrap()
+        .map(|value| {
+            let (den, num) = value.as_rational().unwrap();
+            den / num
+        });
+
+    (solution[0], solution[1])
+}

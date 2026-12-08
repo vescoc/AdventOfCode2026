@@ -4,27 +4,27 @@ use core::cmp::Reverse;
 
 fn solve<S, K>(data: &str, sort_key: S) -> u64
 where
-    S: FnMut(&(u64, u64)) -> K,
+    S: FnMut(&(u16, u16)) -> K,
     K: Ord,
 {
-    let mut id_max = usize::MIN;
-    let mut ids = [(0u64, u64::MIN); 1000];
+    let mut id_max = u16::MIN;
+    let mut ids = [(0u16, u16::MIN); 1000];
     for line in data.lines() {
-        let value = line.parse::<usize>().expect("invalid id");
+        let value = line.parse::<u16>().expect("invalid id");
 
         id_max = id_max.max(value);
 
-        let (id, count) = &mut ids[value];
-        *id = value as u64;
+        let (id, count) = &mut ids[value as usize];
+        *id = value;
         *count += 1;
     }
 
-    ids[..=id_max].sort_unstable_by_key(sort_key);
+    ids[..=id_max as usize].sort_unstable_by_key(sort_key);
 
     ids.iter()
         .skip_while(|(_, count)| *count == 0)
         .take(3)
-        .map(|(id, _)| *id)
+        .map(|(id, _)| u64::from(*id))
         .product()
 }
 

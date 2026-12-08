@@ -31,3 +31,4 @@ workspace = true
 [dependencies]
 nom = { workspace = true, default-features = false }
 heapless.workspace = true
+numset.workspace = true

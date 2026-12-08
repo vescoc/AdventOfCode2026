@@ -1,7 +1,6 @@
 #![no_std]
 
 type Vec<T> = heapless::Vec<T, 16>;
-type Set<T> = heapless::index_set::FnvIndexSet<T, { 1024 * 16 }>;
 type Deque<T> = heapless::Deque<T, { 1024 * 4 }>;
 
 use nom::branch::alt;
@@ -9,6 +8,8 @@ use nom::bytes::complete::tag;
 use nom::character::complete::u64 as parse_u64;
 use nom::sequence::delimited;
 use nom::{IResult, Parser};
+
+use numset::Set;
 
 #[derive(Debug, Copy, Clone)]
 enum Button {
@@ -123,25 +124,26 @@ fn parse_button(part: &str) -> IResult<&str, Button> {
     .parse(part)
 }
 
+#[expect(clippy::cast_possible_truncation, reason = "values are <= 10000")]
 fn push_buttons(
     buttons: &[Button],
     cut_check: impl Fn(u64) -> bool,
     level_check: impl Fn(usize) -> bool,
 ) -> u64 {
-    let mut numbers = Set::new();
+    let mut numbers = [0u128; { 10000usize.div_ceil(core::mem::size_of::<u128>() * 8) }];
 
     let mut queue = Deque::new();
     queue.push_back((0, 0)).unwrap();
     while let Some((level, value)) = queue.pop_front() {
         for button in buttons {
             let value = button.apply(value);
-            if cut_check(value) && numbers.insert(value).unwrap() && level_check(level + 1) {
+            if cut_check(value) && numbers.insert(value as usize) && level_check(level + 1) {
                 queue.push_back((level + 1, value)).unwrap();
             }
         }
     }
 
-    numbers.into_iter().sum()
+    numbers.elements().map(|value| value as u64).sum()
 }
 
 fn solve(data: &str, cut_check: impl Fn(u64) -> bool, level_check: impl Fn(usize) -> bool) -> u64 {

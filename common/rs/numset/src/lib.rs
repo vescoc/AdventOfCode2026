@@ -1,12 +1,14 @@
 #![no_std]
 
-use core::{mem, ops};
+use core::{mem, ops, iter};
 
 pub trait Set {
     fn set(&mut self, element: usize);
     fn reset(&mut self, element: usize);
     fn size(&self) -> usize;
     fn is_set(&self, element: usize) -> bool;
+    fn insert(&mut self, element: usize) -> bool;
+    fn elements(&self) -> impl Iterator<Item = usize>;
 }
 
 pub trait Num
@@ -62,6 +64,34 @@ impl<T: Num> Set for T {
     fn is_set(&self, element: usize) -> bool {
         *self & (T::ONE) << element != T::ZERO
     }
+
+    fn insert(&mut self, element: usize) -> bool {
+        let mask = (T::ONE) << element;
+        let result = *self & mask == T::ZERO;
+        
+        *self |= mask;
+
+        result
+    }
+
+    fn elements(&self) -> impl Iterator<Item = usize> {
+        let mut index = 0;
+        iter::from_fn(move || {
+            loop {
+                if index >= T::BITS {
+                    break None;
+                }
+                
+                if self.is_set(index) {
+                    let result = index;
+                    index += 1;
+                    break Some(result);
+                }
+
+                index += 1;
+            }
+        })
+    }
 }
 
 impl<const SIZE: usize, T: Num> Set for [T; SIZE] {
@@ -79,5 +109,51 @@ impl<const SIZE: usize, T: Num> Set for [T; SIZE] {
 
     fn is_set(&self, element: usize) -> bool {
         self[element / T::BITS] & (T::ONE) << (element % T::BITS) != T::ZERO
+    }
+
+    fn insert(&mut self, element: usize) -> bool {
+        let mask = (T::ONE) << (element % T::BITS);
+        let this = &mut self[element / T::BITS];
+        
+        let result = *this & mask == T::ZERO;
+        
+        *this |= mask;
+
+        result
+    }
+
+    fn elements(&self) -> impl Iterator<Item = usize> {
+        let mut index = 0;
+        iter::from_fn(move || {
+            loop {
+                if index >= T::BITS * SIZE {
+                    break None;
+                }
+                
+                if self.is_set(index) {
+                    let result = index;
+                    index += 1;
+                    break Some(result);
+                }
+
+                index += 1;
+            }
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_array_insert() {
+        let mut set = [0u128; 2];
+
+        assert!(set.insert(130));
+        assert!(set.is_set(130));
+
+        assert_eq!(set.elements().count(), 1);
+        assert_eq!(set.elements().next(), Some(130));
     }
 }

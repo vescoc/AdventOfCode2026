@@ -16,6 +16,7 @@ const fn color2index(c: u8) -> usize {
     }
 }
 
+#[expect(clippy::large_const_arrays, reason = "I don't want it to be static; it consumes precious static SRAM")]
 const DISTANCES: [[usize; const { INSTRUCTIONS.len() }]; const { WAYPOINTS.len() }] = const {
     let mut distances = [[0; INSTRUCTIONS.len()]; WAYPOINTS.len()];
 

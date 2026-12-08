@@ -5,6 +5,8 @@ members = [
     "common/rs/bitset",
     "common/rs/mem",
     "common/rs/numset",
+    "common/rs/det",
+    "common/rs/expr",
      
     "common/rs/cdcacm-io",
     "common/rs/embedded-aoc",
@@ -74,6 +76,7 @@ heapless = "0.9"
 jiff = "1.0.3"
 rayon = "1.12"
 nom = "8"
+z3 = "0.25"
 
 yew = { version = "0.23", features = ["csr"] }
 web-sys = { version = "0.3", features = ["HtmlInputElement", "console"] }
@@ -89,6 +92,8 @@ static_cell = "2.1"
 
 aoc = { path = "common/rs/aoc" }
 ui = { path = "common/rs/ui", features = ["wasm-bindgen"] }
+
+numset = { path = "common/rs/numset" }
 
 cdcacm-io = { path = "common/rs/cdcacm-io" }
 

@@ -80,7 +80,7 @@ pub fn part_2(data: &str) -> u64 {
     let mut colors = [false; 6];
 
     let mut len = 0;
-    let mut sequence = [0; 32 * 1024];
+    let mut sequence = [0; 24 * 1024];
     for line in data.lines() {
         let line = line.as_bytes();
         for color in line {
