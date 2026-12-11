@@ -29,3 +29,4 @@ harness = false
 workspace = true
 
 [dependencies]
+nom.workspace = true
