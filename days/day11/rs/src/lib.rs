@@ -70,18 +70,26 @@ impl Statement {
         }
     }
 
-    fn range_eval_inv(self, RangeInclusive { start, last }: &mut RangeInclusive<i64>) {
+    fn range_eval_inv(
+        self,
+        RangeInclusive {
+            mut start,
+            mut last,
+        }: RangeInclusive<i64>,
+    ) -> RangeInclusive<i64> {
         match self {
             Statement::Plus(value) => {
-                *start -= value;
-                *last -= value;
+                start -= value;
+                last -= value;
             }
             Statement::Minus(value) => {
-                let (s, l) = (value - *last, value - *start);
-                *start = s;
-                *last = l;
+                let (s, l) = (value - last, value - start);
+                start = s;
+                last = l;
             }
         }
+
+        RangeInclusive { start, last }
     }
 }
 
@@ -154,11 +162,11 @@ pub fn part_2(data: &str) -> i64 {
                 if let Some(condition) = condition {
                     let mut acc = acc
                         .into_iter()
-                        .flat_map(|mut range| {
-                            [condition.range_eval_inv(range), {
-                                statement.range_eval_inv(&mut range);
-                                condition.range_eval(range)
-                            }]
+                        .flat_map(|range| {
+                            [
+                                condition.range_eval_inv(range),
+                                condition.range_eval(statement.range_eval_inv(range)),
+                            ]
                             .into_iter()
                             .flatten()
                         })
@@ -167,6 +175,7 @@ pub fn part_2(data: &str) -> i64 {
                     acc.sort_unstable_by(|p, x| p.start.cmp(&x.start).then(p.last.cmp(&x.last)));
                     acc.dedup_by(|x, p| {
                         if p.last + 1 >= x.start {
+                            // overlapping
                             p.last = p.last.max(x.last);
                             true
                         } else {
@@ -177,7 +186,7 @@ pub fn part_2(data: &str) -> i64 {
                     acc
                 } else {
                     for range in &mut acc {
-                        statement.range_eval_inv(range);
+                        *range = statement.range_eval_inv(*range);
                     }
 
                     acc
