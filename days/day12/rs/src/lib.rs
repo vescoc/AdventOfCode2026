@@ -3,7 +3,7 @@
 use numset::Set;
 
 type Memoize<'a> =
-    heapless::index_map::FnvIndexMap<(u8, usize, (Direction, Direction)), Option<usize>, 4096>;
+    heapless::index_map::FnvIndexMap<(u8, usize, (Direction, Direction)), Option<u64>, 4096>;
 type Rooms<'a> = heapless::index_map::FnvIndexMap<u8, ((usize, usize), (&'a [u8], &'a [u8])), 64>;
 
 type Queue<T> = heapless::Deque<T, 32>;
@@ -56,7 +56,7 @@ impl From<Direction> for (isize, isize) {
 /// # Panics
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
-pub fn part_1(data: &str) -> usize {
+pub fn part_1(data: &str) -> u64 {
     let mut map = Rooms::new();
     for (room, info) in data.split("\n\n\n").map(|room_info| {
         let mut parts = room_info.split("\n\n");
@@ -96,7 +96,7 @@ pub fn part_1(data: &str) -> usize {
         Direction::Right,
         9, // 8 recursive expansions + 1 mundane
     )
-    .map_or(usize::MAX, |value| value - 1)
+    .map_or(u64::MAX, |value| value - 1)
 }
 
 fn shortest_path<'a>(
@@ -106,7 +106,7 @@ fn shortest_path<'a>(
     from: Direction,
     to: Direction,
     level: usize,
-) -> Option<usize> {
+) -> Option<u64> {
     if let Some(length) = memoize.get(&(room, level, (from, to))) {
         return *length;
     }
@@ -213,7 +213,7 @@ fn bfs_mundane(
     (width, height): (usize, usize),
     (x, y): (usize, usize),
     goal: impl Fn((usize, usize)) -> bool,
-) -> Option<usize> {
+) -> Option<u64> {
     let mut visited = [0; { 20 * 20 }];
     visited[..map.len()].copy_from_slice(map);
 
@@ -255,9 +255,9 @@ fn dijkstra_recursive(
     ext_to: Direction,
     goal: impl Fn((usize, usize)) -> bool,
     level: usize,
-) -> Option<usize> {
+) -> Option<u64> {
     let mut visited = [0u128; 4];
-    let mut distances = [[usize::MAX; 20]; 20];
+    let mut distances = [[u64::MAX; 20]; 20];
     let mut heap = Heap::new();
 
     distances[x][y] = 0;
