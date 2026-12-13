@@ -1,14 +1,28 @@
-// #![no_std]
+#![no_std]
 
-use std::collections::{HashSet, VecDeque, HashMap};
+extern crate alloc;
+
+use hashbrown::HashMap;
+
+use core::cmp::Reverse;
+
+use heapless::Vec;
+
+type Set<T, const SIZE: usize> = heapless::index_set::FnvIndexSet<T, SIZE>;
+type Deque<T> = heapless::Deque<T, 1024>;
+type Heap<T> = alloc::collections::BinaryHeap<T>;
+type Visited<K, V> = HashMap<K, V>;
 
 const DIRECTIONS: &[(isize, isize)] = &[(-1, 0), (1, 0), (0, -1), (0, 1)];
 
-fn parse_region(data: &str) -> (Vec<u8>, (usize, usize), Vec<(usize, usize)>, HashSet<(usize, usize)>) {
-    let mut robots = Vec::with_capacity(16);
-    let mut shelters = HashSet::with_capacity(16);
+fn parse_region(
+    region: &mut [u8],
+    data: &str,
+    mut add_robot: impl FnMut((usize, usize)),
+    mut add_shelter: impl FnMut((usize, usize)),
+) -> (usize, (usize, usize)) {
     let (mut width, mut height) = (0, 0);
-    let region = data
+    let region_len = data
         .as_bytes()
         .iter()
         .chain(b"\n")
@@ -16,12 +30,16 @@ fn parse_region(data: &str) -> (Vec<u8>, (usize, usize), Vec<(usize, usize)>, Ha
         .filter_map(|(index, tile)| match tile {
             b'@' => {
                 assert_ne!(width, 0, "robots on first row!");
-                robots.push(((index - height) % width, (index - height) / width));
+
+                add_robot(((index - height) % width, (index - height) / width));
+
                 Some(b'.')
             }
             b'S' => {
                 assert_ne!(width, 0, "shelter on first row!");
-                shelters.insert(((index - height) % width, (index - height) / width));
+
+                add_shelter(((index - height) % width, (index - height) / width));
+
                 Some(b'.')
             }
             b'.' | b'#' => Some(*tile),
@@ -30,24 +48,42 @@ fn parse_region(data: &str) -> (Vec<u8>, (usize, usize), Vec<(usize, usize)>, Ha
                     width = index;
                 }
                 height += 1;
+
                 None
             }
             _ => unreachable!(),
         })
-        .collect::<Vec<_>>();
+        .zip(region)
+        .map(|(value, tile)| {
+            *tile = value;
+        })
+        .count();
 
-    (region, (width, height), robots, shelters)
+    (region_len, (width, height))
 }
 
 fn bfs_region(data: &str) -> u64 {
-    let (mut region, (width, height), robots, shelters) = parse_region(data);
-    
+    let mut region = [0; { 100 * 100 }];
+    let mut robots = Vec::<_, 16>::new();
+    let mut shelters = Set::<_, 16>::new();
+
+    let (_, (width, height)) = parse_region(
+        &mut region,
+        data,
+        |position| {
+            robots.push(position).unwrap();
+        },
+        |position| {
+            shelters.insert(position).unwrap();
+        },
+    );
+
     // assume distinct sub-regions
     robots
         .into_iter()
         .map(|(x, y)| {
-            let mut queue = VecDeque::with_capacity(16);
-            queue.push_back(((x, y), 0));
+            let mut queue = Deque::new();
+            queue.push_back(((x, y), 0)).unwrap();
 
             region[y * width + x] = b'v';
 
@@ -64,7 +100,7 @@ fn bfs_region(data: &str) -> u64 {
                                 b'#' | b'v' => {}
                                 b'.' => {
                                     *tile = b'v';
-                                    queue.push_back(((x, y), steps + 1));
+                                    queue.push_back(((x, y), steps + 1)).unwrap();
                                 }
                                 _ => unreachable!("invalid tile: '{}'", *tile as char),
                             }
@@ -80,97 +116,111 @@ fn bfs_region(data: &str) -> u64 {
 }
 
 fn astar_region(data: &str) -> u64 {
-    let (mut region, (width, height), robots, shelters) = parse_region(data);
+    let mut region = [0; { 100 * 100 }];
+    let mut robots = Set::<_, 16>::new();
+    let mut shelters = Vec::<_, 16>::new();
 
-    let robots = robots.into_iter().collect::<HashSet<_>>();
+    let (_, (width, height)) = parse_region(
+        &mut region,
+        data,
+        |position| {
+            robots.insert(position).unwrap();
+        },
+        |position| {
+            shelters.push(position).unwrap();
+        },
+    );
 
-    let mut distances = vec![usize::MAX; width * height];
+    let mut distances = [usize::MAX; { 100 * 100 }];
 
     // assume distinct sub-regions
-    let shelter2robot = shelters
-        .iter()
-        .map(|&(x, y)| {
-            let mut robot = None;
-            
-            let mut queue = VecDeque::with_capacity(1024);
-            queue.push_back(((x, y), 0));
+    let mut shelter2robot = Vec::<_, 16>::new();
+    for robot in shelters.iter().map(|&(x, y)| {
+        let mut robot = None;
 
-            region[y * width + x] = b'v';
-            distances[y * width + x] = 0;
-            
-            while let Some(((x, y), steps)) = queue.pop_front() {                
-                if robots.contains(&(x, y)) {
-                    robot = Some((x, y));
-                }
-                
-                distances[y * width + x] = steps;
+        let mut queue = Deque::new();
+        queue.push_back(((x, y), 0)).unwrap();
 
-                for (dx, dy) in DIRECTIONS {
-                    match (x.checked_add_signed(*dx), y.checked_add_signed(*dy)) {
-                        (Some(x), Some(y)) if x < width && y < height => {
-                            let tile = &mut region[y * width + x];
-                            match tile {
-                                b'#' | b'v' => {}
-                                b'.' => {
-                                    *tile = b'v';
-                                    queue.push_back(((x, y), steps + 1));
-                                }
-                                _ => unreachable!("invalid tile: '{}'", *tile as char),
-                            }
-                        }
-                        _ => {}
-                    }
-                }
+        region[y * width + x] = b'v';
+        distances[y * width + x] = 0;
+
+        while let Some(((x, y), steps)) = queue.pop_front() {
+            if robots.contains(&(x, y)) {
+                robot = Some((x, y));
             }
 
-            robot.expect("cannot find robot")
-        })
-        .collect::<Vec<_, _>>();
+            distances[y * width + x] = steps;
+
+            for (dx, dy) in DIRECTIONS {
+                match (x.checked_add_signed(*dx), y.checked_add_signed(*dy)) {
+                    (Some(x), Some(y)) if x < width && y < height => {
+                        let tile = &mut region[y * width + x];
+                        match tile {
+                            b'#' | b'v' => {}
+                            b'.' => {
+                                *tile = b'v';
+                                queue.push_back(((x, y), steps + 1)).unwrap();
+                            }
+                            _ => unreachable!("invalid tile: '{}'", *tile as char),
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        robot.expect("cannot find robot")
+    }) {
+        shelter2robot.push(robot).unwrap();
+    }
 
     let h = |positions: &[(usize, usize)]| -> usize {
-        positions.iter()
-            .map(|(x, y)| {
-                distances[y * width + x]
-            })
+        positions
+            .iter()
+            .map(|(x, y)| distances[y * width + x])
             .max()
             .unwrap()
     };
 
-    let initial_cost = 0 + h(&shelter2robot); // 0 == steps
-    
-    let mut visited = HashMap::with_capacity(1024);
-    visited.insert(shelter2robot.clone(), 0);
-    
-    let mut heap = std::collections::BTreeSet::new();
-    heap.insert((initial_cost, 0, shelter2robot));
+    let initial_cost = h(&shelter2robot);
 
-    while let Some((cost, steps, robots)) = heap.pop_first() {
+    let mut visited = Visited::new();
+    visited.insert(shelter2robot.clone(), 0);
+
+    let mut heap = Heap::with_capacity(64_000);
+    heap.push(Reverse((initial_cost, 0, shelter2robot)));
+
+    while let Some(Reverse((cost, steps, robots))) = heap.pop() {
         if cost == steps {
-            println!("heap: {} steps: {steps} visited: {} wh: {:?} robots: {}", heap.len(), visited.len(), (width, height), robots.len());
             return steps as u64;
         }
 
         if steps > visited[&robots] {
             continue;
         }
-        
-        for (dx, dy) in DIRECTIONS {
-            let robots = robots.iter()
-                .map(|(x, y)| {
-                    match (x.checked_add_signed(*dx), y.checked_add_signed(*dy)) {
-                        (Some(x), Some(y)) if x < width && y < height && region[y * width + x] != b'#' => (x, y),
-                        _ => (*x, *y),
-                    }
-                })
-                .collect::<Vec<_>>();
 
-            if visited.get(&robots).is_none_or(|&seen_steps| seen_steps > steps + 1) {
-                visited.insert(robots.clone(), steps + 1);
-                let cost = steps + 1 + h(&robots);
-                if false && heap.len() > 1024 * 16 {
-                    heap.pop_last();
+        for (dx, dy) in DIRECTIONS {
+            let mut new_robots = Vec::<_, 16>::new();
+            for robot in robots.iter().map(|(x, y)| {
+                match (x.checked_add_signed(*dx), y.checked_add_signed(*dy)) {
+                    (Some(x), Some(y))
+                        if x < width && y < height && region[y * width + x] != b'#' =>
+                    {
+                        (x, y)
+                    }
+                    _ => (*x, *y),
                 }
-                heap.insert((cost, steps + 1, robots));
+            }) {
+                new_robots.push(robot).unwrap();
+            }
+
+            if visited
+                .get(&new_robots)
+                .is_none_or(|&seen_steps| seen_steps > steps + 1)
+            {
+                visited.insert(new_robots.clone(), steps + 1);
+                let cost = steps + 1 + h(&new_robots);
+                heap.push(Reverse((cost, steps + 1, new_robots)));
             }
         }
     }
@@ -182,18 +232,14 @@ fn astar_region(data: &str) -> u64 {
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
 pub fn part_1(data: &str) -> u64 {
-    data.split("\n\n")
-        .map(bfs_region)
-        .product()
+    data.split("\n\n").map(bfs_region).product()
 }
 
 /// # Panics
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
 pub fn part_2(data: &str) -> u64 {
-    data.split("\n\n")
-        .map(astar_region)
-        .product()
+    data.split("\n\n").map(astar_region).product()
 }
 
 #[cfg(test)]
@@ -239,13 +285,15 @@ mod tests {
     #[test]
     fn test_part_2_single_region_1() {
         assert_eq!(
-            part_2(r"###################
+            part_2(
+                r"###################
 #@#...#@....#@....#
 #.#.#.#.###.#.#####
 #...#.#.#.#.#.#...#
 #.#####.#.#.#.#.#.#
 #....S#...#S#...#S#
-###################"),
+###################"
+            ),
             21,
         );
     }
@@ -253,13 +301,15 @@ mod tests {
     #[test]
     fn test_part_2_single_region_2() {
         assert_eq!(
-            part_2(r"#########################
+            part_2(
+                r"#########################
 #@..#.#@....#@..#.#@....#
 #.###.#.#####.#.#.#####.#
 #.....#.#...#.#.#.#.#...#
 #####.#.#.###.###.#.#.###
 #....S#....S#....S#....S#
-#########################"),
+#########################"
+            ),
             16,
         );
     }
@@ -267,7 +317,8 @@ mod tests {
     #[test]
     fn test_part_2_single_region_3() {
         assert_eq!(
-            part_2(r"#########################
+            part_2(
+                r"#########################
 #@..#...#@....#.#@......#
 #.#.#.#.#.#####.#.#.#####
 #.#...#.#.#.....#.#.....#
@@ -275,7 +326,8 @@ mod tests {
 #...#...#.#...#.#.#...#.#
 #.#.#.###.###.#.#.###.#.#
 #.#....S#.....#S#...#..S#
-#########################"),
+#########################"
+            ),
             34,
         );
     }
