@@ -1101,6 +1101,8 @@ version = "0.1.0"
 dependencies = [
  "aoc",
  "criterion",
+ "heapless 0.9.4",
+ "numset",
 ]
 
 [[package]]

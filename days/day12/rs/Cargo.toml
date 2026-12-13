@@ -29,3 +29,5 @@ harness = false
 workspace = true
 
 [dependencies]
+heapless.workspace = true
+numset.workspace = true

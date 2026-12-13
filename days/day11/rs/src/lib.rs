@@ -1,4 +1,8 @@
-// #![no_std]
+#![no_std]
+
+extern crate alloc;
+
+use alloc::vec;
 
 use core::range::RangeInclusive;
 
@@ -131,6 +135,47 @@ fn parse_line(input: &str) -> IResult<&str, (Statement, Option<Condition>)> {
     Ok((input, (statement, condition)))
 }
 
+fn dedup_to_by<T>(
+    src: &mut [T],
+    dst: &mut [T],
+    mut same_bucket: impl FnMut(&mut T, &mut T) -> bool,
+) -> usize
+where
+    T: Copy,
+{
+    let mut k = 0;
+    let mut i = 0;
+    let mut j = 1;
+
+    let len = src.len();
+    while j < len {
+        // SAFETY: j < src.len()
+        let (pre, post) = unsafe { src.split_at_mut_unchecked(j) };
+
+        // SAFETY: pre.len() == j > i
+        let p = unsafe { pre.get_unchecked_mut(i) };
+        for x in post {
+            if !same_bucket(x, p) {
+                break;
+            }
+            j += 1;
+        }
+
+        dst[k] = *p;
+        k += 1;
+
+        i = j;
+        j = i + 1;
+    }
+
+    if i < len {
+        dst[k] = src[i];
+        k += 1;
+    }
+
+    k
+}
+
 /// # Panics
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
@@ -150,50 +195,64 @@ pub fn part_1(data: &str) -> i64 {
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
 pub fn part_2(data: &str) -> i64 {
-    data.lines()
+    const SIZE: usize = 120_000;
+
+    let mut ranges = vec![
+        RangeInclusive {
+            start: 2026,
+            last: 2026
+        };
+        SIZE
+    ]
+    .into_boxed_slice();
+    let mut scratch = ranges.clone();
+    let mut ranges_len = 1;
+
+    for (statement, condition) in data
+        .lines()
         .rev()
         .map(|line| parse_line(line).expect("invalid input line").1)
-        .fold(
-            vec![RangeInclusive {
-                start: 2026,
-                last: 2026,
-            }],
-            |mut acc, (statement, condition)| {
-                if let Some(condition) = condition {
-                    let mut acc = acc
-                        .into_iter()
-                        .flat_map(|range| {
-                            [
-                                condition.range_eval_inv(range),
-                                condition.range_eval(statement.range_eval_inv(range)),
-                            ]
-                            .into_iter()
-                            .flatten()
-                        })
-                        .collect::<Vec<_>>();
+    {
+        if let Some(condition) = condition {
+            ranges_len = ranges
+                .iter()
+                .take(ranges_len)
+                .flat_map(|&range| {
+                    [
+                        condition.range_eval_inv(range),
+                        condition.range_eval(statement.range_eval_inv(range)),
+                    ]
+                    .into_iter()
+                    .flatten()
+                })
+                .zip(&mut scratch) // danger!!!
+                .map(|(data, range)| *range = data)
+                .count();
 
-                    acc.sort_unstable_by(|p, x| p.start.cmp(&x.start).then(p.last.cmp(&x.last)));
-                    acc.dedup_by(|x, p| {
-                        if p.last + 1 >= x.start {
-                            // overlapping
-                            p.last = p.last.max(x.last);
-                            true
-                        } else {
-                            false
-                        }
-                    });
+            assert!(ranges_len < scratch.len(), "SCRATCH FULL!");
 
-                    acc
+            scratch[..ranges_len]
+                .sort_unstable_by(|p, x| p.start.cmp(&x.start).then(p.last.cmp(&x.last)));
+
+            ranges_len = dedup_to_by(&mut scratch[..ranges_len], &mut ranges, |x, p| {
+                if p.last + 1 >= x.start {
+                    // overlapping
+                    p.last = p.last.max(x.last);
+                    true
                 } else {
-                    for range in &mut acc {
-                        *range = statement.range_eval_inv(*range);
-                    }
-
-                    acc
+                    false
                 }
-            },
-        )
+            });
+        } else {
+            for range in &mut ranges[..ranges_len] {
+                *range = statement.range_eval_inv(*range);
+            }
+        }
+    }
+
+    ranges
         .into_iter()
+        .take(ranges_len)
         .map(|RangeInclusive { start, last }| last - start + 1)
         .sum()
 }
