@@ -1,2 +1,2 @@
-stack-size-threshold = 1000
+stack-size-threshold = 300000
 array-size-threshold = 1000

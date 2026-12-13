@@ -1,20 +1,22 @@
 #![no_std]
 
+use core::fmt::{Debug, Write as _};
+use core::hash::Hash;
 use core::ops;
-use core::fmt::Write as _;
 
 type String = heapless::String<32>;
+type Var = heapless::String<6>;
 type Exprs<T> = heapless::Vec<T, 1000>;
 type Memory<K, V> = heapless::index_map::FnvIndexMap<K, V, 1024>;
 type Instructions<K, V> = heapless::index_map::FnvIndexMap<K, V, 1024>;
+type Vars<K, V> = heapless::index_map::FnvIndexMap<K, V, 1024>;
 
 #[cfg(feature = "z3")]
 pub mod z3;
 
-use nom::branch::alt;
+use nom::IResult;
 use nom::bytes::complete::tag;
 use nom::character::complete::{alpha1, one_of, u64 as parse_u64};
-use nom::{IResult, Parser};
 
 use expr::{Expr, Num};
 
@@ -82,26 +84,34 @@ impl ops::Mul<Float> for Point2D<Float> {
 }
 
 #[derive(Debug, Copy, Clone)]
-enum Instruction<'a> {
-    At(&'a str, Point2D<i64>),
-    From(&'a str, Point2D<i64>, &'a str),
-    Between(&'a str, &'a str, &'a str),
+enum Instruction<ID> {
+    At(ID, Point2D<i64>),
+    From(ID, Point2D<i64>, ID),
+    Between(ID, ID, ID),
 }
 
-impl<'a> Instruction<'a> {
+impl<ID> Instruction<ID>
+where
+    ID: Copy,
+{
     #[must_use]
-    pub fn id(&self) -> &'a str {
+    pub fn id(&self) -> ID {
         match self {
             Instruction::At(id, ..) | Instruction::From(id, ..) | Instruction::Between(id, ..) => {
-                id
+                *id
             }
         }
     }
 }
 
-impl<'a> From<Instruction<'a>> for Expr<&'a str, Float, Point2D<Float>, 16> {
+impl<ID> From<Instruction<ID>> for Expr<ID, Float, Point2D<Float>, 16>
+where
+    ID: Eq + Hash,
+    ID: Copy,
+    ID: Debug,
+{
     #[expect(clippy::cast_precision_loss, reason = "IDC")]
-    fn from(instruction: Instruction<'a>) -> Self {
+    fn from(instruction: Instruction<ID>) -> Self {
         match instruction {
             Instruction::At(id, Point2D(x, y)) => {
                 Expr::new(&[(id, 1.0)], Point2D(x as Float, y as Float))
@@ -116,8 +126,32 @@ impl<'a> From<Instruction<'a>> for Expr<&'a str, Float, Point2D<Float>, 16> {
     }
 }
 
-fn parse_id(input: &str) -> IResult<&str, &str> {
-    alpha1(input)
+trait IdParser {
+    type Output<'l>: Copy;
+
+    fn parse<'a>(&mut self, id: &'a str) -> Self::Output<'a>;
+}
+
+struct VarsIdParser(u16, Vars<Var, u16>);
+
+impl IdParser for VarsIdParser {
+    type Output<'l> = u16;
+
+    fn parse<'a>(&mut self, id: &'a str) -> Self::Output<'a> {
+        let Self(c, vs) = self;
+
+        *vs.entry(id.try_into().unwrap())
+            .or_insert_with(|| {
+                *c += 1;
+                *c
+            })
+            .unwrap()
+    }
+}
+
+fn parse_id<'a, P: IdParser>(id_parser: &mut P, input: &'a str) -> IResult<&'a str, P::Output<'a>> {
+    let (input, id) = alpha1(input)?;
+    Ok((input, id_parser.parse(id)))
 }
 
 fn parse_signed(input: &str) -> IResult<&str, i64> {
@@ -141,65 +175,103 @@ fn parse_point2d(input: &str) -> IResult<&str, Point2D<i64>> {
     Ok((input, Point2D(x, y)))
 }
 
-fn parse_at<'a>(id: &'a str) -> impl Fn(&'a str) -> IResult<&'a str, Instruction<'a>> {
-    |input| {
-        let (input, _) = tag("at ")(input)?;
-        let (input, point) = parse_point2d(input)?;
+fn parse_at<'a, P>(
+    _: &mut P,
+    id: P::Output<'a>,
+    input: &'a str,
+) -> IResult<&'a str, Instruction<P::Output<'a>>>
+where
+    P: IdParser,
+    P::Output<'a>: Copy,
+{
+    let (input, _) = tag("at ")(input)?;
+    let (input, point) = parse_point2d(input)?;
 
-        Ok((input, Instruction::At(id, point)))
-    }
+    Ok((input, Instruction::At(id, point)))
 }
 
-fn parse_from<'a>(id: &'a str) -> impl Fn(&'a str) -> IResult<&'a str, Instruction<'a>> {
-    |input| {
-        let (input, point) = parse_point2d(input)?;
-        let (input, _) = tag(" from ")(input)?;
-        let (input, from) = parse_id(input)?;
+fn parse_from<'a, P>(
+    id_parser: &mut P,
+    id: P::Output<'a>,
+    input: &'a str,
+) -> IResult<&'a str, Instruction<P::Output<'a>>>
+where
+    P: IdParser,
+    P::Output<'a>: Copy,
+{
+    let (input, point) = parse_point2d(input)?;
+    let (input, _) = tag(" from ")(input)?;
+    let (input, from) = parse_id(id_parser, input)?;
 
-        Ok((input, Instruction::From(id, point, from)))
-    }
+    Ok((input, Instruction::From(id, point, from)))
 }
 
-fn parse_between<'a>(id: &'a str) -> impl Fn(&'a str) -> IResult<&'a str, Instruction<'a>> {
-    |input| {
-        let (input, _) = tag("between ")(input)?;
-        let (input, a) = parse_id(input)?;
-        let (input, _) = tag(" and ")(input)?;
-        let (input, b) = parse_id(input)?;
+fn parse_between<'a, P>(
+    id_parser: &mut P,
+    id: P::Output<'a>,
+    input: &'a str,
+) -> IResult<&'a str, Instruction<P::Output<'a>>>
+where
+    P: IdParser,
+    P::Output<'a>: Copy,
+{
+    let (input, _) = tag("between ")(input)?;
+    let (input, a) = parse_id(id_parser, input)?;
+    let (input, _) = tag(" and ")(input)?;
+    let (input, b) = parse_id(id_parser, input)?;
 
-        Ok((input, Instruction::Between(id, a, b)))
-    }
+    Ok((input, Instruction::Between(id, a, b)))
 }
 
-fn parse_instruction(input: &str) -> IResult<&str, Instruction<'_>> {
-    let (input, id) = parse_id(input)?;
+fn parse_instruction<'a, P>(
+    id_parser: &mut P,
+    input: &'a str,
+) -> IResult<&'a str, Instruction<P::Output<'a>>>
+where
+    P: IdParser,
+    P::Output<'a>: Copy,
+{
+    let (input, id) = parse_id(id_parser, input)?;
     let (input, _) = tag(" is ")(input)?;
-    alt((parse_at(id), parse_from(id), parse_between(id))).parse(input)
+
+    if let Ok((input, instruction)) = parse_at(id_parser, id, input) {
+        return Ok((input, instruction));
+    }
+
+    if let Ok((input, instruction)) = parse_from(id_parser, id, input) {
+        return Ok((input, instruction));
+    }
+
+    parse_between(id_parser, id, input)
 }
 
-fn get_location<'a>(
-    memory: &mut Memory<&'a str, Point2D<i64>>,
-    instructions: &Instructions<&'a str, Instruction<'a>>,
-    target: &'a str,
-) -> Point2D<i64> {
-    if let Some(result) = memory.get(target) {
+fn get_location<'a, P>(
+    memory: &mut Memory<P::Output<'a>, Point2D<i64>>,
+    instructions: &Instructions<P::Output<'a>, Instruction<P::Output<'a>>>,
+    target: P::Output<'a>,
+) -> Point2D<i64>
+where
+    P: IdParser,
+    P::Output<'a>: Eq + Hash + Debug,
+{
+    if let Some(result) = memory.get(&target) {
         return *result;
     }
 
-    let value = match instructions.get(target) {
+    let value = match instructions.get(&target) {
         Some(Instruction::At(_, value)) => *value,
         Some(Instruction::From(_, Point2D(dx, dy), from)) => {
-            let Point2D(x, y) = get_location(memory, instructions, from);
+            let Point2D(x, y) = get_location::<P>(memory, instructions, *from);
 
             Point2D(x + dx, y + dy)
         }
         Some(Instruction::Between(_, a, b)) => {
-            let Point2D(ax, ay) = get_location(memory, instructions, a);
-            let Point2D(bx, by) = get_location(memory, instructions, b);
+            let Point2D(ax, ay) = get_location::<P>(memory, instructions, *a);
+            let Point2D(bx, by) = get_location::<P>(memory, instructions, *b);
 
             Point2D(ax.midpoint(bx), ay.midpoint(by))
         }
-        _ => unreachable!("cannot find '{target}'"),
+        _ => unreachable!("cannot find '{target:?}'"),
     };
 
     memory.insert(target, value).unwrap();
@@ -210,18 +282,28 @@ fn get_location<'a>(
 pub use part_1_r as part_1;
 pub use part_2_expr as part_2;
 
+fn parse_instructions(data: &str, target: &str, mut add: impl FnMut(Instruction<u16>)) -> u16 {
+    let mut vars = VarsIdParser(0u16, Vars::new());
+    for line in data.lines() {
+        add(parse_instruction(&mut vars, line)
+            .expect("invalid instruction line")
+            .1);
+    }
+
+    vars.1[target]
+}
+
 /// # Panics
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
 pub fn part_1_r(data: &str) -> String {
     let mut instructions = Instructions::new();
-    for line in data.lines() {
-        let instruction = parse_instruction(line).expect("invalid instruction line").1;
+    let target = parse_instructions(data, "SHOVEL", |instruction: Instruction<u16>| {
         instructions.insert(instruction.id(), instruction).unwrap();
-    }
+    });
 
     let mut memory = Memory::new();
-    let Point2D(x, y) = get_location(&mut memory, &instructions, "SHOVEL");
+    let Point2D(x, y) = get_location::<VarsIdParser>(&mut memory, &instructions, target);
 
     let mut result = String::new();
     write!(&mut result, "{x},{y}").unwrap();
@@ -231,11 +313,9 @@ pub fn part_1_r(data: &str) -> String {
 
 fn solve_expr(data: &str, target: &str) -> String {
     let mut exprs = Exprs::new();
-    for line in data.lines() {
-        let instruction = parse_instruction(line).expect("invalid instruction line").1;
-        let expr: Expr<_, _, _, _> = instruction.into();
-        exprs.push(expr).unwrap();
-    }
+    let target = parse_instructions(data, target, |instruction: Instruction<u16>| {
+        exprs.push(instruction.into()).unwrap();
+    });
 
     expr::reduce(&mut exprs);
 
@@ -298,7 +378,7 @@ D is between E and B";
     #[test]
     fn test_part_2_z3_vs_expr() {
         let input = include_str!("../../input");
-        
+
         assert_eq!(z3::part_2(input), part_2_expr(input));
     }
 }
