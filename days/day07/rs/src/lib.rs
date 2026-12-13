@@ -1,8 +1,12 @@
-// #![no_std]
+#![no_std]
 
 use core::ops;
+use core::fmt::Write as _;
 
-use std::collections::HashMap;
+type String = heapless::String<32>;
+type Exprs<T> = heapless::Vec<T, 1000>;
+type Memory<K, V> = heapless::index_map::FnvIndexMap<K, V, 1024>;
+type Instructions<K, V> = heapless::index_map::FnvIndexMap<K, V, 1024>;
 
 #[cfg(feature = "z3")]
 pub mod z3;
@@ -96,6 +100,7 @@ impl<'a> Instruction<'a> {
 }
 
 impl<'a> From<Instruction<'a>> for Expr<&'a str, Float, Point2D<Float>, 16> {
+    #[expect(clippy::cast_precision_loss, reason = "IDC")]
     fn from(instruction: Instruction<'a>) -> Self {
         match instruction {
             Instruction::At(id, Point2D(x, y)) => {
@@ -173,8 +178,8 @@ fn parse_instruction(input: &str) -> IResult<&str, Instruction<'_>> {
 }
 
 fn get_location<'a>(
-    memory: &mut HashMap<&'a str, Point2D<i64>>,
-    instructions: &HashMap<&'a str, Instruction<'a>>,
+    memory: &mut Memory<&'a str, Point2D<i64>>,
+    instructions: &Instructions<&'a str, Instruction<'a>>,
     target: &'a str,
 ) -> Point2D<i64> {
     if let Some(result) = memory.get(target) {
@@ -197,7 +202,7 @@ fn get_location<'a>(
         _ => unreachable!("cannot find '{target}'"),
     };
 
-    memory.insert(target, value);
+    memory.insert(target, value).unwrap();
 
     value
 }
@@ -208,53 +213,61 @@ pub use part_2_expr as part_2;
 /// # Panics
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
-pub fn part_1_r(data: &str) -> Point2D<i64> {
-    let instructions = data
-        .lines()
-        .map(|line| {
-            let (_, instruction) = parse_instruction(line).expect("invalid instruction");
-            (instruction.id(), instruction)
-        })
-        .collect::<HashMap<_, _>>();
+pub fn part_1_r(data: &str) -> String {
+    let mut instructions = Instructions::new();
+    for line in data.lines() {
+        let instruction = parse_instruction(line).expect("invalid instruction line").1;
+        instructions.insert(instruction.id(), instruction).unwrap();
+    }
 
-    let mut memory = HashMap::with_capacity(1024);
-    get_location(&mut memory, &instructions, "SHOVEL")
+    let mut memory = Memory::new();
+    let Point2D(x, y) = get_location(&mut memory, &instructions, "SHOVEL");
+
+    let mut result = String::new();
+    write!(&mut result, "{x},{y}").unwrap();
+
+    result
 }
 
-fn solve_expr(data: &str, target: &str) -> Point2D<i64> {
-    let mut exprs = vec![];
+fn solve_expr(data: &str, target: &str) -> String {
+    let mut exprs = Exprs::new();
     for line in data.lines() {
         let instruction = parse_instruction(line).expect("invalid instruction line").1;
         let expr: Expr<_, _, _, _> = instruction.into();
-        exprs.push(expr);
+        exprs.push(expr).unwrap();
     }
 
     expr::reduce(&mut exprs);
 
-    exprs
-        .into_iter()
-        .filter_map(|expr| expr.solution())
+    let Point2D(x, y) = exprs
+        .iter()
+        .filter_map(Expr::solution)
         .find_map(|(id, Point2D(x, y))| {
             if id == target {
-                Some(Point2D(x as i64, y as i64))
+                Some(Point2D(x, y))
             } else {
                 None
             }
         })
-        .unwrap()
+        .unwrap();
+
+    let mut result = String::new();
+    write!(&mut result, "{x},{y}").unwrap();
+
+    result
 }
 
 /// # Panics
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
-pub fn part_1_expr(data: &str) -> Point2D<i64> {
+pub fn part_1_expr(data: &str) -> String {
     solve_expr(data, "SHOVEL")
 }
 
 /// # Panics
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
-pub fn part_2_expr(data: &str) -> Point2D<i64> {
+pub fn part_2_expr(data: &str) -> String {
     solve_expr(data, "X")
 }
 
@@ -273,7 +286,7 @@ D is between E and B";
 
     #[test]
     fn test_part_1() {
-        assert_eq!(part_1(INPUT), Point2D(10185, 13797));
+        assert_eq!(part_1(INPUT), "10185,13797");
     }
 
     #[test]

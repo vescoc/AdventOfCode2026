@@ -1018,6 +1018,7 @@ dependencies = [
  "aoc",
  "criterion",
  "expr",
+ "heapless 0.9.4",
  "nom",
  "z3",
 ]

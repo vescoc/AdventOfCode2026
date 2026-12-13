@@ -33,3 +33,4 @@ workspace = true
 nom.workspace = true
 expr.workspace = true
 z3 = { workspace = true, optional = true }
+heapless.workspace = true

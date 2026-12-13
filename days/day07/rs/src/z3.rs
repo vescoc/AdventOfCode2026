@@ -1,4 +1,8 @@
-use std::collections::HashMap;
+use core::fmt::Write as _;
+
+use super::String;
+
+type Vars<K, V> = heapless::index_map::FnvIndexMap<K, V, 1024>;
 
 use z3::ast::{Int, Real};
 use z3::{SatResult, Solver};
@@ -8,8 +12,8 @@ use super::{Instruction, Point2D, parse_instruction};
 /// # Panics
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
-pub fn part_2(data: &str) -> Point2D<i64> {
-    let mut vars = HashMap::new();
+pub fn part_2(data: &str) -> String {
+    let mut vars = Vars::new();
     for instruction in data.lines().map(|line| {
         let (_, instruction) = parse_instruction(line).expect("invalid instruction");
         instruction
@@ -17,21 +21,27 @@ pub fn part_2(data: &str) -> Point2D<i64> {
         match instruction {
             Instruction::At(id, _) => {
                 vars.entry(id)
-                    .or_insert_with(|| (Real::fresh_const(id), Real::fresh_const(id)));
+                    .or_insert_with(|| (Real::fresh_const(id), Real::fresh_const(id)))
+                    .unwrap();
             }
             Instruction::From(id, _, from) => {
                 vars.entry(id)
-                    .or_insert_with(|| (Real::fresh_const(id), Real::fresh_const(id)));
+                    .or_insert_with(|| (Real::fresh_const(id), Real::fresh_const(id)))
+                    .unwrap();
                 vars.entry(from)
-                    .or_insert_with(|| (Real::fresh_const(from), Real::fresh_const(from)));
+                    .or_insert_with(|| (Real::fresh_const(from), Real::fresh_const(from)))
+                    .unwrap();
             }
             Instruction::Between(id, a, b) => {
                 vars.entry(id)
-                    .or_insert_with(|| (Real::fresh_const(id), Real::fresh_const(id)));
+                    .or_insert_with(|| (Real::fresh_const(id), Real::fresh_const(id)))
+                    .unwrap();
                 vars.entry(a)
-                    .or_insert_with(|| (Real::fresh_const(a), Real::fresh_const(a)));
+                    .or_insert_with(|| (Real::fresh_const(a), Real::fresh_const(a)))
+                    .unwrap();
                 vars.entry(b)
-                    .or_insert_with(|| (Real::fresh_const(b), Real::fresh_const(b)));
+                    .or_insert_with(|| (Real::fresh_const(b), Real::fresh_const(b)))
+                    .unwrap();
             }
         }
     }
@@ -90,5 +100,8 @@ pub fn part_2(data: &str) -> Point2D<i64> {
             den / num
         });
 
-    Point2D(solution[0], solution[1])
+    let mut result = String::new();
+    write!(&mut result, "{},{}", solution[0], solution[1]).unwrap();
+
+    result
 }
