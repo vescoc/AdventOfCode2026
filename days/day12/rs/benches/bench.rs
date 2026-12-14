@@ -11,6 +11,17 @@ pub fn criterion_benchmark(c: &mut Criterion) {
     group.bench_function("part 1", |b| {
         b.iter(|| hint::black_box(day::part_1(hint::black_box(INPUT))));
     });
+
+    #[cfg(feature = "lazy")]
+    group.bench_function("part 1 lazy", |b| {
+        b.iter(|| hint::black_box(day::lazy::part_1(hint::black_box(INPUT))));
+    });
+
+    #[cfg(feature = "eager")]
+    group.bench_function("part 1 eager", |b| {
+        b.iter(|| hint::black_box(day::eager::part_1(hint::black_box(INPUT))));
+    });
+
     group.finish();
 }
 
