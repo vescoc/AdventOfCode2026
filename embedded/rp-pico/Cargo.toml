@@ -23,7 +23,7 @@ embassy-usb = "0.6.0"
 fugit = { version = "0.3", features = ["defmt"] }
 portable-atomic = { version = "1.12", features = ["critical-section"] }
 
-embedded-aoc = { path = "../../common/rs/embedded-aoc", default-features = false, features = ["buffer25k", "defmt", "nonblocking", "day01"] }
+embedded-aoc = { path = "../../common/rs/embedded-aoc", default-features = false, features = ["buffer-large", "defmt", "nonblocking", "day01"] }
 cdcacm-io.workspace = true
 
 [lints]

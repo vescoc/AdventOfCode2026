@@ -39,10 +39,10 @@ const START_INPUT_TAG: &str = "START INPUT DAY: ";
 #[cfg(any(feature = "blocking", feature = "nonblocking", feature = "minimal"))]
 const END_INPUT_TAG: &str = "END INPUT";
 
-#[cfg(feature = "buffer25k")]
-const BUFFER_SIZE: usize = 25 * 1024;
+#[cfg(feature = "buffer-large")]
+const BUFFER_SIZE: usize = 28 * 1024;
 
-#[cfg(feature = "buffer1k")]
+#[cfg(feature = "buffer-small")]
 const BUFFER_SIZE: usize = 1024;
 
 #[must_use]

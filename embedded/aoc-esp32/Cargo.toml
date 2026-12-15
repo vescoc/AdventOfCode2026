@@ -62,7 +62,7 @@ critical-section = { version = "1.2", optional = true }
 log.workspace = true
 fugit.workspace = true
 
-embedded-aoc = { path = "../../common/rs/embedded-aoc", default-features = false, features = ["buffer25k", "log", "nonblocking"] }
+embedded-aoc = { path = "../../common/rs/embedded-aoc", default-features = false, features = ["buffer-large", "log", "nonblocking"] }
 
 [dev-dependencies]
 

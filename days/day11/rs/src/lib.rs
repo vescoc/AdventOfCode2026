@@ -2,8 +2,6 @@
 
 extern crate alloc;
 
-use alloc::vec;
-
 use core::range::RangeInclusive;
 
 use nom::branch::alt;
@@ -191,21 +189,32 @@ pub fn part_1(data: &str) -> i64 {
         })
 }
 
+fn new_vec<const SIZE: usize>() -> alloc::boxed::Box<[RangeInclusive<i64>]> {
+    let mut vec = alloc::boxed::Box::<[RangeInclusive<i64>]>::new_zeroed_slice(SIZE);
+    for v in &mut vec {
+        v.write(RangeInclusive {
+            start: 0,
+            last: 0,
+        });
+    }
+
+    // SAFETY: initialized
+    unsafe { core::mem::transmute(vec) }
+}
+
 /// # Panics
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
 pub fn part_2(data: &str) -> i64 {
     const SIZE: usize = 120_000;
 
-    let mut ranges = vec![
-        RangeInclusive {
-            start: 2026,
-            last: 2026
-        };
-        SIZE
-    ]
-    .into_boxed_slice();
-    let mut scratch = ranges.clone();
+    let mut ranges = new_vec::<SIZE>();
+    ranges[0] = RangeInclusive {
+        start: 2026,
+        last: 2026,
+    };
+    let mut scratch = new_vec::<SIZE>();
+    
     let mut ranges_len = 1;
 
     for (statement, condition) in data

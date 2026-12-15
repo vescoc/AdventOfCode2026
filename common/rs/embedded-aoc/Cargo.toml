@@ -7,10 +7,10 @@ readme.workspace = true
 authors.workspace = true
 
 [features]
-default = ["buffer25k"]
+default = ["buffer-large"]
 
-buffer25k = []
-buffer1k = []
+buffer-large = []
+buffer-small = []
 
 defmt = ["dep:defmt"]
 log = ["dep:log"]

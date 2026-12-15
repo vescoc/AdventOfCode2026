@@ -20,7 +20,7 @@ embedded-io.workspace = true
 log.workspace = true
 fugit.workspace = true
 
-embedded-aoc = { path = "../../common/rs/embedded-aoc", default-features = false, features = ["buffer1k", "minimal"] }
+embedded-aoc = { path = "../../common/rs/embedded-aoc", default-features = false, features = ["buffer-small", "minimal"] }
 
 [dependencies.arduino-hal]
 git = "https://github.com/Rahix/avr-hal"
