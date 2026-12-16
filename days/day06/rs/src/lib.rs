@@ -10,14 +10,14 @@ type String = heapless::String<1024>;
 fn parse_grid(grid: &mut Grid<u16, Edges<u16>>, data: &str) {
     for line in data.lines() {
         let (from, tos) = line.split_once('-').expect("invalid input data");
-        let tos = tos.split(',').map(|node| node.parse().expect("invalid node")).collect::<Vec<_>>();
+        let tos = tos
+            .split(',')
+            .map(|node| node.parse().expect("invalid node"))
+            .collect::<Vec<_>>();
 
         let from = from.parse().expect("invalid node");
-        
-        let to = grid
-            .entry(from)
-            .or_default()
-            .unwrap();
+
+        let to = grid.entry(from).or_default().unwrap();
         for node in &tos {
             to.insert(*node).unwrap();
         }
@@ -67,12 +67,8 @@ pub fn part_1(data: &str) -> u16 {
 #[must_use]
 pub fn part_2(data: &str) -> String {
     use core::fmt::Write;
-    
-    let (x, y) = solve(
-        data,
-        &[(1, (47, 30)), (2, (29, 59)), (3, (56, 35))],
-        2026,
-    );
+
+    let (x, y) = solve(data, &[(1, (47, 30)), (2, (29, 59)), (3, (56, 35))], 2026);
 
     let mut result = String::new();
     write!(&mut result, "{x},{y}").unwrap();
@@ -144,7 +140,12 @@ fn lookup_positions(data: &str, positions: &[u16]) -> Vec<(usize, usize)> {
     for y in 1..square {
         let (done, current) = table.split_at_mut(y * square);
         let previous = &done[(y - 1) * square..];
-        for (x, (previous, place)) in previous.iter().take(square).zip(current.iter_mut()).enumerate() {
+        for (x, (previous, place)) in previous
+            .iter()
+            .take(square)
+            .zip(current.iter_mut())
+            .enumerate()
+        {
             let previous = previous.unwrap();
 
             let next = grid[previous]
@@ -185,11 +186,7 @@ mod tests {
     #[allow(clippy::unreadable_literal)]
     fn test_part_2() {
         assert_eq!(
-            solve(
-                INPUT,
-                &[(1, (11, 20)), (2, (10, 22)), (3, (12, 20)),],
-                7,
-            ),
+            solve(INPUT, &[(1, (11, 20)), (2, (10, 22)), (3, (12, 20)),], 7,),
             (12, 22),
         );
     }

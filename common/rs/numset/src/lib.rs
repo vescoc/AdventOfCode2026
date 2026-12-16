@@ -1,6 +1,6 @@
 #![no_std]
 
-use core::{mem, ops, iter};
+use core::{iter, mem, ops};
 
 pub trait Set {
     fn set(&mut self, element: usize);
@@ -68,7 +68,7 @@ impl<T: Num> Set for T {
     fn insert(&mut self, element: usize) -> bool {
         let mask = (T::ONE) << element;
         let result = *self & mask == T::ZERO;
-        
+
         *self |= mask;
 
         result
@@ -81,7 +81,7 @@ impl<T: Num> Set for T {
                 if index >= T::BITS {
                     break None;
                 }
-                
+
                 if self.is_set(index) {
                     let result = index;
                     index += 1;
@@ -114,9 +114,9 @@ impl<const SIZE: usize, T: Num> Set for [T; SIZE] {
     fn insert(&mut self, element: usize) -> bool {
         let mask = (T::ONE) << (element % T::BITS);
         let this = &mut self[element / T::BITS];
-        
+
         let result = *this & mask == T::ZERO;
-        
+
         *this |= mask;
 
         result
@@ -129,7 +129,7 @@ impl<const SIZE: usize, T: Num> Set for [T; SIZE] {
                 if index >= T::BITS * SIZE {
                     break None;
                 }
-                
+
                 if self.is_set(index) {
                     let result = index;
                     index += 1;

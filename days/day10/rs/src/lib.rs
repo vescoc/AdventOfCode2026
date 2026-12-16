@@ -2,16 +2,11 @@
 
 extern crate alloc;
 
-use hashbrown::HashMap;
-
-use core::cmp::Reverse;
-
 use heapless::Vec;
 
 type Set<T, const SIZE: usize> = heapless::index_set::FnvIndexSet<T, SIZE>;
 type Deque<T> = heapless::Deque<T, 1024>;
-type Heap<T> = alloc::collections::BinaryHeap<T>;
-type Visited<K, V> = HashMap<K, V>;
+type Visited<K, V> = hashbrown::HashMap<K, V>;
 
 const DIRECTIONS: &[(isize, isize)] = &[(-1, 0), (1, 0), (0, -1), (0, 1)];
 
@@ -96,7 +91,10 @@ fn bfs_region(data: &str) -> u64 {
                 }
 
                 for (dx, dy) in DIRECTIONS {
-                    match ((x as usize).checked_add_signed(*dx), (y as usize).checked_add_signed(*dy)) {
+                    match (
+                        (x as usize).checked_add_signed(*dx),
+                        (y as usize).checked_add_signed(*dy),
+                    ) {
                         (Some(x), Some(y)) if x < width && y < height => {
                             let tile = &mut region[y * width + x];
                             match tile {
@@ -155,7 +153,10 @@ fn a_star_region(data: &str) -> u64 {
             distances[y as usize * width + x as usize] = steps;
 
             for (dx, dy) in DIRECTIONS {
-                match ((x as usize).checked_add_signed(*dx), (y as usize).checked_add_signed(*dy)) {
+                match (
+                    (x as usize).checked_add_signed(*dx),
+                    (y as usize).checked_add_signed(*dy),
+                ) {
                     (Some(x), Some(y)) if x < width && y < height => {
                         let tile = &mut region[y * width + x];
                         match tile {
@@ -177,6 +178,31 @@ fn a_star_region(data: &str) -> u64 {
         shelter2robot.push(robot).unwrap();
     }
 
+    match shelter2robot.len() {
+        1 => a_star_n::<1>(&region, &shelter2robot, &distances, (width, height)),
+        2 => a_star_n::<2>(&region, &shelter2robot, &distances, (width, height)),
+        3 => a_star_n::<3>(&region, &shelter2robot, &distances, (width, height)),
+        4 => a_star_n::<4>(&region, &shelter2robot, &distances, (width, height)),
+        5 => a_star_n::<5>(&region, &shelter2robot, &distances, (width, height)),
+        6 => a_star_n::<6>(&region, &shelter2robot, &distances, (width, height)),
+        7 => a_star_n::<7>(&region, &shelter2robot, &distances, (width, height)),
+        8 => a_star_n::<8>(&region, &shelter2robot, &distances, (width, height)),
+        9 => a_star_n::<9>(&region, &shelter2robot, &distances, (width, height)),
+        10 => a_star_n::<10>(&region, &shelter2robot, &distances, (width, height)),
+        11 => a_star_n::<11>(&region, &shelter2robot, &distances, (width, height)),
+        12 => a_star_n::<12>(&region, &shelter2robot, &distances, (width, height)),
+        _ => unreachable!(),
+    }
+}
+
+fn a_star_n<const MAX_N_ROBOTS: usize>(
+    region: &[u8],
+    shelters: &[(u8, u8)],
+    distances: &[u16],
+    (width, height): (usize, usize),
+) -> u64 {
+    let shelters = shelters.iter().copied().collect::<Vec<_, MAX_N_ROBOTS>>();
+
     let h = |positions: &[(u8, u8)]| -> u16 {
         positions
             .iter()
@@ -185,50 +211,72 @@ fn a_star_region(data: &str) -> u64 {
             .unwrap()
     };
 
-    let initial_cost = h(&shelter2robot);
+    let initial_cost = h(&shelters);
 
     let mut visited = Visited::new();
-    visited.reserve(200_000);
-    visited.insert(shelter2robot.clone(), 0);
+    visited.reserve(100_000);
+    visited.insert(shelters.clone(), 0);
 
-    let mut heap = Heap::new();
-    heap.reserve(60_000);
-    heap.push(Reverse((initial_cost, 0, shelter2robot)));
+    const BUCKETS: usize = 4;
+    const BUCKET_SIZE: usize = 4096;
+    let mut heap =
+        core::array::from_fn::<_, BUCKETS, _>(|_| alloc::vec::Vec::with_capacity(BUCKET_SIZE));
 
-    while let Some(Reverse((cost, steps, robots))) = heap.pop() {
-        if cost == steps {
-            return steps as u64;
-        }
+    heap[0].push((initial_cost, 0, shelters.clone()));
 
-        if steps > visited[&robots] {
-            continue;
-        }
+    for bucket in 0.. {
+        while let Some((cost, steps, robots)) = heap[bucket % BUCKETS].pop() {
+            if cost == steps {
+                // println!(
+                //     "robots: {} bucket: {bucket}/{} visited: {}/{} heap: {}/{} {:?} {}/{} {:?}",
+                //     robots.len(),
+                //     bucket % BUCKETS,
+                //     visited.len(),
+                //     visited.capacity(),
+                //     heap.iter().map(|bucket| bucket.len()).sum::<usize>(),
+                //     heap.iter().map(|bucket| bucket.len()).max().unwrap(),
+                //     heap.iter().map(|bucket| bucket.len()).collect::<alloc::vec::Vec<_>>(),
+                //     heap.iter().map(|bucket| bucket.capacity()).sum::<usize>(),
+                //     heap.iter().map(|bucket| bucket.capacity()).max().unwrap(),
+                //     heap.iter().map(|bucket| bucket.capacity()).collect::<alloc::vec::Vec<_>>(),
+                // );
 
-        for (dx, dy) in DIRECTIONS {
-            let mut new_robots = Vec::<_, MAX_N_ROBOTS>::new();
-            for robot in robots.iter().map(|&(x, y)| {
-                match ((x as usize).checked_add_signed(*dx), (y as usize).checked_add_signed(*dy)) {
-                    (Some(x), Some(y))
-                        if x < width && y < height && region[y * width + x] != b'#' =>
-                    {
-                        (x as u8, y as u8)
-                    }
-                    _ => (x, y),
-                }
-            }) {
-                new_robots.push(robot).unwrap();
+                return steps as u64;
             }
 
-            if visited
-                .get(&new_robots)
-                .is_none_or(|&seen_steps| seen_steps > steps + 1)
-            {
-                let h = h(&new_robots);
-                
-                visited.insert(new_robots.clone(), steps + 1);
+            if steps > visited[&robots] {
+                continue;
+            }
 
-                let cost = steps + 1 + h;
-                heap.push(Reverse((cost, steps + 1, new_robots)));
+            for &(dx, dy) in DIRECTIONS {
+                let mut new_robots = Vec::<_, MAX_N_ROBOTS>::new();
+                for robot in robots.iter().map(|&(x, y)| {
+                    match (
+                        (x as usize).checked_add_signed(dx),
+                        (y as usize).checked_add_signed(dy),
+                    ) {
+                        (Some(x), Some(y))
+                            if x < width && y < height && region[y * width + x] != b'#' =>
+                        {
+                            (x as u8, y as u8)
+                        }
+                        _ => (x, y),
+                    }
+                }) {
+                    new_robots.push(robot).unwrap();
+                }
+
+                let steps = steps + 1;
+                if visited
+                    .get(&new_robots)
+                    .is_none_or(|&seen_steps| seen_steps > steps)
+                {
+                    let h = h(&new_robots);
+
+                    let cost = steps + h;
+                    visited.insert(new_robots.clone(), steps);
+                    heap[cost as usize % BUCKETS].push((cost, steps, new_robots));
+                }
             }
         }
     }

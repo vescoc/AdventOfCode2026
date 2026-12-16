@@ -30,3 +30,4 @@ workspace = true
 
 [dependencies]
 nom.workspace = true
+heapless.workspace = true

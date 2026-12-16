@@ -1,18 +1,18 @@
 #![no_std]
 
-use core::hash::Hash;
-use core::ops;
 use core::borrow;
 use core::fmt;
+use core::hash::Hash;
+use core::ops;
 
 use heapless::index_map::FnvIndexMap;
 
 pub mod f32;
 pub mod f64;
 pub mod i128;
-pub mod i64;
-pub mod i32;
 pub mod i16;
+pub mod i32;
+pub mod i64;
 pub mod i8;
 
 #[derive(Debug, Clone)]
@@ -44,11 +44,8 @@ where
         for (id, k) in coeff {
             map.insert(*id, *k).unwrap();
         }
-        
-        Self {
-            coeff: map,
-            value,
-        }
+
+        Self { coeff: map, value }
     }
 }
 
@@ -135,7 +132,7 @@ where
     {
         if let Some(kj) = self.coeff.get(id) {
             let ki = coeff[id];
-            
+
             let k = *kj / ki;
 
             for (id, ko) in coeff {
@@ -159,8 +156,10 @@ where
 {
     let len = exprs.len();
     for i in 0..len {
-        let [prefix, target, postfix] = exprs.get_disjoint_mut([0..i, i..i+1, i+1..len]).unwrap();
-        
+        let [prefix, target, postfix] = exprs
+            .get_disjoint_mut([0..i, i..i + 1, i + 1..len])
+            .unwrap();
+
         let pivot = target[0].vars().next().unwrap();
 
         for expr in prefix.iter_mut().chain(postfix.iter_mut()) {
@@ -236,7 +235,7 @@ where
             let v = self.coeff.entry(id).or_default().expect("mem");
             *v += k;
             if v.is_zero() {
-               self.coeff.swap_remove(&id); 
+                self.coeff.swap_remove(&id);
             }
         }
 
@@ -258,7 +257,7 @@ where
             let v = self.coeff.entry(id).or_default().expect("mem");
             *v += k;
             if v.is_zero() {
-               self.coeff.swap_remove(&id); 
+                self.coeff.swap_remove(&id);
             }
         }
 
@@ -280,7 +279,7 @@ where
             let v = self.coeff.entry(id).or_default().expect("mem");
             *v -= k;
             if v.is_zero() {
-               self.coeff.swap_remove(&id); 
+                self.coeff.swap_remove(&id);
             }
         }
 
@@ -303,7 +302,7 @@ where
             *k /= v;
             !k.is_zero()
         });
-        
+
         self.value /= v;
 
         self
@@ -320,13 +319,16 @@ where
     type Output = Expr<V, C, N, SIZE>;
 
     fn mul(self, v: C) -> Self::Output {
-        let mut expr = Expr { coeff: self.coeff.clone(), value: self.value };
-        
+        let mut expr = Expr {
+            coeff: self.coeff.clone(),
+            value: self.value,
+        };
+
         expr.coeff.retain(|_, k| {
             *k *= v;
             !k.is_zero()
         });
-        
+
         expr.value *= v;
 
         expr
@@ -347,7 +349,7 @@ where
             *k *= v;
             !k.is_zero()
         });
-        
+
         self.value *= v;
 
         self

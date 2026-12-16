@@ -49,8 +49,8 @@ fn main() -> ! {
         9600.into_baudrate(),
     );
     let (reader, mut writer) = serial.split();
-	let writer = aoc_avr::Writer(&mut writer);
-	
+    let writer = aoc_avr::Writer(&mut writer);
+
     aoc_avr::CLOCK.start(peripherals.TC0);
 
     unsafe { avr_device::interrupt::enable() };

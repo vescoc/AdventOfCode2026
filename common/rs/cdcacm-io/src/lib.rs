@@ -1,13 +1,15 @@
 #![no_std]
 
-pub fn split<'d, D: embassy_usb::driver::Driver<'d>>(class: embassy_usb::class::cdc_acm::CdcAcmClass<'d, D>) -> (impl embedded_io_async::Write, impl embedded_io_async::Read) {
+pub fn split<'d, D: embassy_usb::driver::Driver<'d>>(
+    class: embassy_usb::class::cdc_acm::CdcAcmClass<'d, D>,
+) -> (impl embedded_io_async::Write, impl embedded_io_async::Read) {
     let (sender, receiver) = class.split();
     (Tx(sender), Rx(receiver))
 }
 
 #[derive(Debug)]
 pub enum Error {
-    Other
+    Other,
 }
 
 impl core::error::Error for Error {}
@@ -43,7 +45,9 @@ impl<'d, D: embassy_usb::driver::Driver<'d>> embedded_io_async::Read for Rx<'d, 
                 Err(embassy_usb::driver::EndpointError::Disabled) => {
                     self.0.wait_connection().await;
                 }
-                Err(embassy_usb::driver::EndpointError::BufferOverflow) => return Err(Error::Other),
+                Err(embassy_usb::driver::EndpointError::BufferOverflow) => {
+                    return Err(Error::Other);
+                }
             }
         }
     }
@@ -64,7 +68,9 @@ impl<'d, D: embassy_usb::driver::Driver<'d>> embedded_io_async::Write for Tx<'d,
                 Err(embassy_usb::driver::EndpointError::Disabled) => {
                     self.0.wait_connection().await;
                 }
-                Err(embassy_usb::driver::EndpointError::BufferOverflow) => return Err(Error::Other),
+                Err(embassy_usb::driver::EndpointError::BufferOverflow) => {
+                    return Err(Error::Other);
+                }
             }
         }
     }

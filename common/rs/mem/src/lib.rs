@@ -430,7 +430,7 @@ mod test {
         assert_eq!(result.left.unwrap().right.unwrap().value, 2);
         assert_eq!(result.right.unwrap().value, 4);
     }
-    
+
     #[test]
     fn test_array_collect_alloc_simple() {
         let mut pool =

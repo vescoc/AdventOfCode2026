@@ -1,5 +1,4 @@
 #![feature(impl_trait_in_assoc_type)]
-
 #![no_std]
 #![no_main]
 
@@ -9,8 +8,8 @@ use embassy_stm32::{
     bind_interrupts,
     gpio::{Level, Output, Speed},
     peripherals,
+    time::mhz,
     usb,
-	time::mhz,
 };
 
 type Instant = fugit::Instant<u64, 1, 1_000_000>;
@@ -90,32 +89,32 @@ async fn main(spawner: embassy_executor::Spawner) -> ! {
     );
 
     let peripherals = embassy_stm32::init({
-		use embassy_stm32::rcc::*;
+        use embassy_stm32::rcc::*;
 
         let mut config = embassy_stm32::Config::default();
 
-		config.rcc.hse = Some(Hse {
-			freq: mhz(8),
-			mode: HseMode::Oscillator,
-		});
-		config.rcc.pll_src = PllSource::HSE;
-		config.rcc.pll = Some(Pll {
-			prediv: PllPreDiv::DIV8,
-			mul: PllMul::MUL192,
-			divp: Some(PllPDiv::DIV2), // 8mhz / 8 * 192 / 2 = 96Mhz.
-			divq: Some(PllQDiv::DIV4), // 8mhz / 8 * 192 / 4 = 48Mhz.
-			divr: None,
-		});
-		config.rcc.sys = Sysclk::PLL1_P;
-		
-		config.rcc.ahb_pre = AHBPrescaler::DIV1;
-		config.rcc.apb1_pre = APBPrescaler::DIV4;
-		config.rcc.apb2_pre = APBPrescaler::DIV2;
-		config.rcc.mux.clk48sel = mux::Clk48sel::PLL1_Q;
+        config.rcc.hse = Some(Hse {
+            freq: mhz(8),
+            mode: HseMode::Oscillator,
+        });
+        config.rcc.pll_src = PllSource::HSE;
+        config.rcc.pll = Some(Pll {
+            prediv: PllPreDiv::DIV8,
+            mul: PllMul::MUL192,
+            divp: Some(PllPDiv::DIV2), // 8mhz / 8 * 192 / 2 = 96Mhz.
+            divq: Some(PllQDiv::DIV4), // 8mhz / 8 * 192 / 4 = 48Mhz.
+            divr: None,
+        });
+        config.rcc.sys = Sysclk::PLL1_P;
 
-		config
+        config.rcc.ahb_pre = AHBPrescaler::DIV1;
+        config.rcc.apb1_pre = APBPrescaler::DIV4;
+        config.rcc.apb2_pre = APBPrescaler::DIV2;
+        config.rcc.mux.clk48sel = mux::Clk48sel::PLL1_Q;
+
+        config
     });
-	
+
     static EP_OUT_BUFFER: static_cell::StaticCell<[u8; 256]> = static_cell::StaticCell::new();
     let ep_out_buffer = EP_OUT_BUFFER.init_with(|| [0; 256]);
 

@@ -18,7 +18,7 @@ pub struct BitSet<T, K, const SIZE: usize> {
 impl BitSet<(), fn(&()) -> usize, 0> {
     pub const fn with_capacity(size: usize) -> usize {
         debug_assert!(size > 0, "invalid size");
-        
+
         size / BITS + if size % BITS == 0 { 0 } else { 1 }
     }
 }
@@ -73,11 +73,11 @@ impl<T, K: Fn(&T) -> usize, const SIZE: usize> BitSet<T, K, SIZE> {
         let (i, b) = (idx / BITS, idx % BITS);
 
         let data = self.data.get_mut(i).ok_or(Error)?;
-        
+
         let mask = 1 << b;
-        
+
         let result = *data & mask != 0;
-        
+
         *data &= !mask;
 
         Ok(result)

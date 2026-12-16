@@ -1,5 +1,5 @@
-use std::marker::PhantomData;
 use std::fmt::Display;
+use std::marker::PhantomData;
 use std::time::Duration;
 
 use web_sys::HtmlInputElement;
@@ -38,22 +38,25 @@ impl<SOLVE1, SOLVE2> PartialEq for ModelProps<SOLVE1, SOLVE2> {
 }
 
 fn format_duration(elapsed: Option<Duration>) -> String {
-    elapsed
-        .map_or_else(|| "not run".to_string(), |v| format!("{}ms ({}us)", v.as_millis(), v.as_micros()))
+    elapsed.map_or_else(
+        || "not run".to_string(),
+        |v| format!("{}ms ({}us)", v.as_millis(), v.as_micros()),
+    )
 }
 
 impl<SOLVE1, P1T, SOLVE2, P2T> Component for Model<SOLVE1, P1T, SOLVE2, P2T>
-where SOLVE1: Fn(&str) -> P1T + 'static,
-      SOLVE2: Fn(&str) -> P2T + 'static,
-      P1T: Display + Clone + 'static,
-      P2T: Display + Clone + 'static,
+where
+    SOLVE1: Fn(&str) -> P1T + 'static,
+    SOLVE2: Fn(&str) -> P2T + 'static,
+    P1T: Display + Clone + 'static,
+    P2T: Display + Clone + 'static,
 {
     type Message = Msg;
     type Properties = ModelProps<SOLVE1, SOLVE2>;
 
     fn create(ctx: &Context<Self>) -> Self {
         let input = ctx.props().input.clone();
-        
+
         Self {
             input_ref: NodeRef::default(),
             part1: None,
@@ -91,7 +94,7 @@ where SOLVE1: Fn(&str) -> P1T + 'static,
             let input = input_ref.cast::<HtmlInputElement>();
             input.map(|input| Msg::Run(input.value()))
         });
-        
+
         html! {
             <>
                 <label for="input"> { "Input: " }

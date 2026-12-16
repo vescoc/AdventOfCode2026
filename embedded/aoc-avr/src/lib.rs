@@ -4,8 +4,8 @@
 use core::sync::atomic::Ordering;
 use portable_atomic::AtomicU64;
 
+use arduino_hal::pac::tc0::tccr0b::CS0_A;
 use arduino_hal::prelude::*;
-use arduino_hal::pac::tc0::tccr0b::CS0_A;	
 
 use embedded_io::Write as _;
 
@@ -180,9 +180,9 @@ pub struct Clock {
 }
 
 impl Default for Clock {
-	fn default() -> Self {
-		Self::new()
-	}
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl Clock {
@@ -190,14 +190,14 @@ impl Clock {
     const FREQ: u64 = 16_000_000 / 64 / (Self::TOP as u64 + 1);
     const PRESCALER: CS0_A = CS0_A::PRESCALE_64;
 
-	#[must_use]
+    #[must_use]
     pub const fn new() -> Clock {
         Clock {
             counter: AtomicU64::new(0),
         }
     }
 
-	#[allow(clippy::needless_pass_by_value)]
+    #[allow(clippy::needless_pass_by_value)]
     pub fn start(&self, tc0: arduino_hal::pac::TC0) {
         tc0.tccr0a().write(|w| w.wgm0().ctc());
         tc0.ocr0a().write(|w| w.set(Self::TOP));

@@ -1,5 +1,4 @@
 #![feature(impl_trait_in_assoc_type)]
-
 #![no_std]
 #![no_main]
 
@@ -90,8 +89,8 @@ async fn main(spawner: embassy_executor::Spawner) -> ! {
     );
 
     let peripherals = embassy_stm32::init({
-		use embassy_stm32::rcc::*;
-		
+        use embassy_stm32::rcc::*;
+
         let mut config = embassy_stm32::Config::default();
         config.rcc.hse = Some(Hse {
             freq: mhz(8),

@@ -1,8 +1,6 @@
 #![no_std]
 
-extern crate alloc;
-
-use core::range::RangeInclusive;
+type Vec<T> = heapless::Vec<T, 1024>;
 
 use nom::branch::alt;
 use nom::bytes::complete::tag;
@@ -22,40 +20,6 @@ impl Condition {
             Condition::GreaterThan(value) => acc > value,
         }
     }
-
-    fn range_eval(
-        self,
-        RangeInclusive { start, last }: RangeInclusive<i64>,
-    ) -> Option<RangeInclusive<i64>> {
-        let result = match self {
-            Condition::LessThan(value) => RangeInclusive {
-                start,
-                last: last.min(value - 1),
-            },
-            Condition::GreaterThan(value) => RangeInclusive {
-                start: start.max(value + 1),
-                last,
-            },
-        };
-        (!result.is_empty()).then_some(result)
-    }
-
-    fn range_eval_inv(
-        self,
-        RangeInclusive { start, last }: RangeInclusive<i64>,
-    ) -> Option<RangeInclusive<i64>> {
-        let result = match self {
-            Condition::LessThan(value) => RangeInclusive {
-                start: start.max(value),
-                last,
-            },
-            Condition::GreaterThan(value) => RangeInclusive {
-                start,
-                last: last.min(value),
-            },
-        };
-        (!result.is_empty()).then_some(result)
-    }
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -70,28 +34,6 @@ impl Statement {
             Statement::Plus(value) => acc + value,
             Statement::Minus(value) => value - acc,
         }
-    }
-
-    fn range_eval_inv(
-        self,
-        RangeInclusive {
-            mut start,
-            mut last,
-        }: RangeInclusive<i64>,
-    ) -> RangeInclusive<i64> {
-        match self {
-            Statement::Plus(value) => {
-                start -= value;
-                last -= value;
-            }
-            Statement::Minus(value) => {
-                let (s, l) = (value - last, value - start);
-                start = s;
-                last = l;
-            }
-        }
-
-        RangeInclusive { start, last }
     }
 }
 
@@ -133,47 +75,6 @@ fn parse_line(input: &str) -> IResult<&str, (Statement, Option<Condition>)> {
     Ok((input, (statement, condition)))
 }
 
-fn dedup_to_by<T>(
-    src: &mut [T],
-    dst: &mut [T],
-    mut same_bucket: impl FnMut(&mut T, &mut T) -> bool,
-) -> usize
-where
-    T: Copy,
-{
-    let mut k = 0;
-    let mut i = 0;
-    let mut j = 1;
-
-    let len = src.len();
-    while j < len {
-        // SAFETY: j < src.len()
-        let (pre, post) = unsafe { src.split_at_mut_unchecked(j) };
-
-        // SAFETY: pre.len() == j > i
-        let p = unsafe { pre.get_unchecked_mut(i) };
-        for x in post {
-            if !same_bucket(x, p) {
-                break;
-            }
-            j += 1;
-        }
-
-        dst[k] = *p;
-        k += 1;
-
-        i = j;
-        j = i + 1;
-    }
-
-    if i < len {
-        dst[k] = src[i];
-        k += 1;
-    }
-
-    k
-}
-
 /// # Panics
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
@@ -189,81 +90,83 @@ pub fn part_1(data: &str) -> i64 {
         })
 }
 
-fn new_vec<const SIZE: usize>() -> alloc::boxed::Box<[RangeInclusive<i64>]> {
-    let mut vec = alloc::boxed::Box::<[RangeInclusive<i64>]>::new_zeroed_slice(SIZE);
-    for v in &mut vec {
-        v.write(RangeInclusive {
-            start: 0,
-            last: 0,
-        });
-    }
-
-    // SAFETY: initialized
-    unsafe { core::mem::transmute(vec) }
-}
-
 /// # Panics
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
 pub fn part_2(data: &str) -> i64 {
-    const SIZE: usize = 120_000;
+    fn calc(deltas: &[(i64, i64)], target: i64) -> i64 {
+        deltas
+            .iter()
+            .map(|&(start, count)| if target >= start { count } else { 0 })
+            .sum()
+    }
 
-    let mut ranges = new_vec::<SIZE>();
-    ranges[0] = RangeInclusive {
-        start: 2026,
-        last: 2026,
-    };
-    let mut scratch = new_vec::<SIZE>();
-    
-    let mut ranges_len = 1;
-
-    for (statement, condition) in data
+    let mut deltas = Vec::new();
+    deltas
+        .extend_from_slice(&[(i64::MIN, 1), (i64::MAX, -1)])
+        .unwrap();
+    for instruction in data
         .lines()
-        .rev()
         .map(|line| parse_line(line).expect("invalid input line").1)
     {
-        if let Some(condition) = condition {
-            ranges_len = ranges
-                .iter()
-                .take(ranges_len)
-                .flat_map(|&range| {
-                    [
-                        condition.range_eval_inv(range),
-                        condition.range_eval(statement.range_eval_inv(range)),
-                    ]
-                    .into_iter()
-                    .flatten()
-                })
-                .zip(&mut scratch) // danger!!!
-                .map(|(data, range)| *range = data)
-                .count();
-
-            assert!(ranges_len < scratch.len(), "SCRATCH FULL!");
-
-            scratch[..ranges_len]
-                .sort_unstable_by(|p, x| p.start.cmp(&x.start).then(p.last.cmp(&x.last)));
-
-            ranges_len = dedup_to_by(&mut scratch[..ranges_len], &mut ranges, |x, p| {
-                if p.last + 1 >= x.start {
-                    // overlapping
-                    p.last = p.last.max(x.last);
-                    true
-                } else {
-                    false
+        match instruction {
+            (Statement::Plus(x), Some(Condition::LessThan(y))) => {
+                let k = calc(&deltas, y - 1);
+                for (start, _) in &mut deltas {
+                    if *start < y {
+                        *start = x.saturating_add(*start);
+                    }
                 }
-            });
-        } else {
-            for range in &mut ranges[..ranges_len] {
-                *range = statement.range_eval_inv(*range);
+                deltas.extend_from_slice(&[(y, k), (y + x, -k)]).unwrap();
+            }
+            (Statement::Plus(x), Some(Condition::GreaterThan(y))) => {
+                let k = calc(&deltas, y);
+                for (start, _) in &mut deltas {
+                    if *start > y {
+                        *start = x.saturating_add(*start);
+                    }
+                }
+                deltas
+                    .extend_from_slice(&[(y + 1, -k), (y + 1 + x, k)])
+                    .unwrap();
+            }
+            (Statement::Plus(x), None) => {
+                for (start, _) in &mut deltas {
+                    *start = x.saturating_add(*start);
+                }
+            }
+            (Statement::Minus(x), Some(Condition::LessThan(y))) => {
+                let k = calc(&deltas, y - 1);
+                for (start, count) in &mut deltas {
+                    if *start < y {
+                        *start = (x + 1).saturating_sub(*start);
+                        *count = -*count;
+                    }
+                }
+                deltas.extend_from_slice(&[(y, k), (x - y + 1, k)]).unwrap();
+            }
+            (Statement::Minus(x), Some(Condition::GreaterThan(y))) => {
+                let k = calc(&deltas, y);
+                for (start, count) in &mut deltas {
+                    if *start > y {
+                        *start = (x + 1).saturating_sub(*start);
+                        *count = -*count;
+                    }
+                }
+                deltas
+                    .extend_from_slice(&[(y + 1, -k), (x - y + x, -k)])
+                    .unwrap();
+            }
+            (Statement::Minus(x), None) => {
+                for (start, count) in &mut deltas {
+                    *start = (x + 1).saturating_sub(*start);
+                    *count = -*count;
+                }
             }
         }
     }
 
-    ranges
-        .into_iter()
-        .take(ranges_len)
-        .map(|RangeInclusive { start, last }| last - start + 1)
-        .sum()
+    calc(&deltas, 2026)
 }
 
 #[cfg(test)]

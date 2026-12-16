@@ -35,7 +35,7 @@ pub fn det3<N: Num>(matrix: &[N; 9]) -> N {
             let y = k / 2;
 
             let t = if x < i { x } else { x + 1 };
-            
+
             matrix[(y + 1) * 3 + t]
         });
 
@@ -53,14 +53,14 @@ pub fn det4<N: Num>(matrix: &[N; 16]) -> N {
             let y = k / 3;
 
             let t = if x < i { x } else { x + 1 };
-            
+
             matrix[(y + 1) * 4 + t]
         });
 
         sum += sign * matrix[i] * det3(&m);
     }
 
-    sum    
+    sum
 }
 
 #[cfg(test)]
@@ -76,7 +76,7 @@ mod tests {
     fn test_det3_2() {
         assert_eq!(det3(&[-1, 1, -1, 3, 2, 3, 1, 1, 2]), -5);
     }
-    
+
     #[test]
     fn test_det3_3() {
         assert_eq!(det3(&[-1, 0, 1, 3, 2, 2, 1, -2, -1]), -10);
@@ -98,5 +98,4 @@ mod tests {
     fn test_det2() {
         assert_eq!(det2(&[2, 3, 1, -1]), -5);
     }
-    
 }

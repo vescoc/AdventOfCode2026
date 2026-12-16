@@ -1,5 +1,4 @@
 #![feature(impl_trait_in_assoc_type)]
-
 #![no_std]
 #![no_main]
 
@@ -8,8 +7,7 @@ use defmt_rtt as _;
 use embassy_stm32::{
     bind_interrupts,
     gpio::{Level, Output, Speed},
-    peripherals,
-    usb
+    peripherals, usb,
 };
 
 type Instant = fugit::Instant<u64, 1, 1_000_000>;
@@ -89,8 +87,8 @@ async fn main(spawner: embassy_executor::Spawner) -> ! {
     );
 
     let peripherals = embassy_stm32::init({
-		use embassy_stm32::rcc::*;
-		
+        use embassy_stm32::rcc::*;
+
         let mut config = embassy_stm32::Config::default();
 
         config.rcc.hsi = Some(HSIPrescaler::DIV1);
