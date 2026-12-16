@@ -118,7 +118,7 @@ fn bfs_region(data: &str) -> u64 {
         .sum()
 }
 
-fn astar_region(data: &str) -> u64 {
+fn a_star_region(data: &str) -> u64 {
     let mut region = [0; { 100 * 100 }];
     let mut robots = Set::<_, { MAX_N_ROBOTS.next_power_of_two() }>::new();
     let mut shelters = Vec::<_, MAX_N_ROBOTS>::new();
@@ -247,7 +247,7 @@ pub fn part_1(data: &str) -> u64 {
 #[cfg_attr(target_os = "none", inline(never))]
 #[must_use]
 pub fn part_2(data: &str) -> u64 {
-    data.split("\n\n").map(astar_region).product()
+    data.split("\n\n").map(a_star_region).product()
 }
 
 #[cfg(test)]
