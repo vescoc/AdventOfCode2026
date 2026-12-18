@@ -11,6 +11,8 @@ type Visited<K, V> = hashbrown::HashMap<K, V>;
 const DIRECTIONS: &[(isize, isize)] = &[(-1, 0), (1, 0), (0, -1), (0, 1)];
 
 const MAX_N_ROBOTS: usize = 12;
+const SMA_SIZE: usize = 1024 * 8;
+const SMA_MEMORY: usize = 2000;
 
 fn parse_region(
     region: &mut [u8],
@@ -59,7 +61,7 @@ fn parse_region(
     (region_len, (width, height))
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "max 50x50 grid")]
+#[expect(clippy::cast_possible_truncation, reason = "max 100x100 grid")]
 fn bfs_region(data: &str) -> u64 {
     let mut region = [0; { 100 * 100 }];
     let mut robots = Vec::<_, MAX_N_ROBOTS>::new();
@@ -116,6 +118,7 @@ fn bfs_region(data: &str) -> u64 {
         .sum()
 }
 
+#[expect(clippy::cast_possible_truncation, reason = "(width, height) <= (100, 100)")]
 fn a_star_region(data: &str) -> u64 {
     let mut region = [0; { 100 * 100 }];
     let mut robots = Set::<_, { MAX_N_ROBOTS.next_power_of_two() }>::new();
@@ -180,27 +183,86 @@ fn a_star_region(data: &str) -> u64 {
 
     match shelter2robot.len() {
         1 => a_star_n::<1>(&region, &shelter2robot, &distances, (width, height)),
-        2 => a_star_n::<2>(&region, &shelter2robot, &distances, (width, height)),
-        3 => a_star_n::<3>(&region, &shelter2robot, &distances, (width, height)),
-        4 => a_star_n::<4>(&region, &shelter2robot, &distances, (width, height)),
-        5 => a_star_n::<5>(&region, &shelter2robot, &distances, (width, height)),
+        2 => {
+            if true {
+                a_star_n::<2>(&region, &shelter2robot, &distances, (width, height))
+            } else {
+                sma_star_n::<SMA_SIZE, 2, SMA_MEMORY>(
+                    &region,
+                    &shelter2robot,
+                    &distances,
+                    (width, height),
+                )
+            }
+        }
+        3 => {
+            if true {
+                a_star_n::<3>(&region, &shelter2robot, &distances, (width, height))
+            } else {
+                sma_star_n::<SMA_SIZE, 3, SMA_MEMORY>(
+                    &region,
+                    &shelter2robot,
+                    &distances,
+                    (width, height),
+                )
+            }
+        }
+        4 => {
+            if true {
+                a_star_n::<4>(&region, &shelter2robot, &distances, (width, height))
+            } else {
+                sma_star_n::<SMA_SIZE, 4, SMA_MEMORY>(
+                    &region,
+                    &shelter2robot,
+                    &distances,
+                    (width, height),
+                )
+            }
+        }
+        5 => {
+            if true {
+                a_star_n::<5>(&region, &shelter2robot, &distances, (width, height))
+            } else {
+                sma_star_n::<SMA_SIZE, 5, SMA_MEMORY>(
+                    &region,
+                    &shelter2robot,
+                    &distances,
+                    (width, height),
+                )
+            }
+        }
         6 => a_star_n::<6>(&region, &shelter2robot, &distances, (width, height)),
         7 => a_star_n::<7>(&region, &shelter2robot, &distances, (width, height)),
         8 => a_star_n::<8>(&region, &shelter2robot, &distances, (width, height)),
         9 => a_star_n::<9>(&region, &shelter2robot, &distances, (width, height)),
         10 => a_star_n::<10>(&region, &shelter2robot, &distances, (width, height)),
         11 => a_star_n::<11>(&region, &shelter2robot, &distances, (width, height)),
-        12 => a_star_n::<12>(&region, &shelter2robot, &distances, (width, height)),
+        12 => if false {
+            a_star_n::<12>(&region, &shelter2robot, &distances, (width, height))
+        } else {
+            sma_star_n::<SMA_SIZE, 12, SMA_MEMORY>(
+                &region,
+                &shelter2robot,
+                &distances,
+                (width, height),
+            )
+        }
         _ => unreachable!(),
     }
 }
 
+#[inline(never)]
+#[expect(clippy::cast_possible_truncation, reason = "(width, height) <= (50, 50)")]
 fn a_star_n<const MAX_N_ROBOTS: usize>(
     region: &[u8],
     shelters: &[(u8, u8)],
     distances: &[u16],
     (width, height): (usize, usize),
 ) -> u64 {
+    const BUCKETS: usize = 4;
+    const BUCKET_SIZE: usize = 4096;
+    const VISITED_RESERVE: usize = 100_000;
+
     let shelters = shelters.iter().copied().collect::<Vec<_, MAX_N_ROBOTS>>();
 
     let h = |positions: &[(u8, u8)]| -> u16 {
@@ -214,11 +276,9 @@ fn a_star_n<const MAX_N_ROBOTS: usize>(
     let initial_cost = h(&shelters);
 
     let mut visited = Visited::new();
-    visited.reserve(100_000);
+    visited.reserve(VISITED_RESERVE);
     visited.insert(shelters.clone(), 0);
 
-    const BUCKETS: usize = 4;
-    const BUCKET_SIZE: usize = 4096;
     let mut heap =
         core::array::from_fn::<_, BUCKETS, _>(|_| alloc::vec::Vec::with_capacity(BUCKET_SIZE));
 
@@ -227,21 +287,7 @@ fn a_star_n<const MAX_N_ROBOTS: usize>(
     for bucket in 0.. {
         while let Some((cost, steps, robots)) = heap[bucket % BUCKETS].pop() {
             if cost == steps {
-                // println!(
-                //     "robots: {} bucket: {bucket}/{} visited: {}/{} heap: {}/{} {:?} {}/{} {:?}",
-                //     robots.len(),
-                //     bucket % BUCKETS,
-                //     visited.len(),
-                //     visited.capacity(),
-                //     heap.iter().map(|bucket| bucket.len()).sum::<usize>(),
-                //     heap.iter().map(|bucket| bucket.len()).max().unwrap(),
-                //     heap.iter().map(|bucket| bucket.len()).collect::<alloc::vec::Vec<_>>(),
-                //     heap.iter().map(|bucket| bucket.capacity()).sum::<usize>(),
-                //     heap.iter().map(|bucket| bucket.capacity()).max().unwrap(),
-                //     heap.iter().map(|bucket| bucket.capacity()).collect::<alloc::vec::Vec<_>>(),
-                // );
-
-                return steps as u64;
+                return u64::from(steps);
             }
 
             if steps > visited[&robots] {
@@ -282,6 +328,88 @@ fn a_star_n<const MAX_N_ROBOTS: usize>(
     }
 
     unreachable!()
+}
+
+#[inline(never)]
+#[expect(clippy::cast_possible_truncation, reason = "(width, height) <= (50, 50)")]
+fn sma_star_n<const SIZE: usize, const MAX_N_ROBOTS: usize, const MEMORY: usize>(
+    region: &[u8],
+    shelters: &[(u8, u8)],
+    distances: &[u16],
+    (width, height): (usize, usize),
+) -> u64 {
+    use sma_star::{Graph, search};
+
+    type Cost = u16;
+
+    struct Solve<'a, const MAX_N_ROBOTS: usize> {
+        region: &'a [u8],
+        width: usize,
+        height: usize,
+        emitted: core::sync::atomic::AtomicUsize,
+    }
+
+    impl<const MAX_N_ROBOTS: usize> Graph for Solve<'_, MAX_N_ROBOTS> {
+        type State = Vec<(u8, u8), MAX_N_ROBOTS>;
+        type Cost = Cost;
+
+        fn successors(&self, robots: &Self::State, mut emit: impl FnMut(Self::State, Self::Cost)) {
+            for &(dx, dy) in DIRECTIONS {
+                let mut new_robots = Vec::<_, MAX_N_ROBOTS>::new();
+                for robot in robots.iter().map(|&(x, y)| {
+                    match (
+                        (x as usize).checked_add_signed(dx),
+                        (y as usize).checked_add_signed(dy),
+                    ) {
+                        (Some(x), Some(y))
+                            if x < self.width
+                                && y < self.height
+                                && self.region[y * self.width + x] != b'#' =>
+                        {
+                            (x as u8, y as u8)
+                        }
+                        _ => (x, y),
+                    }
+                }) {
+                    new_robots.push(robot).unwrap();
+                }
+
+                emit(new_robots, 1);
+
+                self.emitted
+                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            }
+        }
+    }
+
+    let shelters = shelters.iter().copied().collect::<Vec<_, MAX_N_ROBOTS>>();
+
+    let h = |positions: &Vec<(u8, u8), MAX_N_ROBOTS>| -> Cost {
+        positions
+            .iter()
+            .map(|(x, y)| distances[*y as usize * width + *x as usize] as Cost)
+            .max()
+            .unwrap()
+    };
+
+    let goal = |positions: &Vec<(u8, u8), MAX_N_ROBOTS>| -> bool {
+        positions
+            .iter()
+            .map(|(x, y)| distances[*y as usize * width + *x as usize])
+            .sum::<Cost>()
+            == 0
+    };
+
+    let solve = Solve {
+        region,
+        width,
+        height,
+        emitted: core::sync::atomic::AtomicUsize::new(0),
+    };
+
+    let steps = search::<SIZE, 4, _, _, _>(&solve, shelters.clone(), h, goal, MEMORY);
+
+    steps.unwrap() as u64
 }
 
 /// # Panics

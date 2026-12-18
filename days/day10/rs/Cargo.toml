@@ -31,3 +31,4 @@ workspace = true
 [dependencies]
 heapless.workspace = true
 hashbrown.workspace = true
+sma-star.workspace = true

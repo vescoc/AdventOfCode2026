@@ -7,6 +7,7 @@ members = [
     "common/rs/numset",
     "common/rs/det",
     "common/rs/expr",
+    "common/rs/sma-star",
      
     "common/rs/cdcacm-io",
     "common/rs/embedded-aoc",
@@ -96,6 +97,7 @@ ui = { path = "common/rs/ui", features = ["wasm-bindgen"] }
 
 numset = { path = "common/rs/numset" }
 expr = { path = "common/rs/expr" }
+sma-star = { path = "common/rs/sma-star" }
 
 cdcacm-io = { path = "common/rs/cdcacm-io" }
 
