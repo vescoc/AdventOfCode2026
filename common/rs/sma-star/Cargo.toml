@@ -6,7 +6,15 @@ license.workspace = true
 readme.workspace = true
 authors.workspace = true
 
+[[bench]]
+name = "bench"
+harness = false
+
 [lints]
 workspace = true
 
 [dependencies]
+
+[dev-dependencies]
+criterion.workspace = true
+heapless.workspace = true

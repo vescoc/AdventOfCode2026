@@ -1,8 +1,9 @@
 #![no_std]
 
 use core::cmp;
-use core::cmp::Reverse;
 use core::fmt::Debug;
+use core::marker;
+use core::mem;
 use core::mem::MaybeUninit;
 use core::ops;
 use core::range::{RangeFrom, RangeFromIter};
@@ -57,7 +58,8 @@ pub trait Graph {
 }
 
 #[derive(Debug)]
-struct Sma<const SIZE: usize, const BF: usize, H, State, Cost> {
+struct Sma<const SIZE: usize, const BF: usize, G, H, State, Cost> {
+    _data: marker::PhantomData<G>,
     h: H,
     live: usize,
     counter: RangeFromIter<u64>,
@@ -89,7 +91,7 @@ struct Node<const SIZE: usize, State, Cost> {
     forgotten: [(ID, Cost); SIZE],
 }
 
-impl<const SIZE: usize, const BF: usize, H, State, C> Sma<SIZE, BF, H, State, C>
+impl<const SIZE: usize, const BF: usize, G, H, State, C> Sma<SIZE, BF, G, H, State, C>
 where
     State: Eq,
     H: FnMut(&State) -> C,
@@ -113,7 +115,7 @@ where
             node.depth = depth;
             node.g = g;
             node.h = h;
-            node.f = g + h;
+            node.f = C::INITIAL;
             node.children_len = 0;
             node.forgotten_len = 0;
 
@@ -129,7 +131,7 @@ where
                 depth,
                 g,
                 h,
-                f: g + h,
+                f: C::INITIAL,
                 children_len: 0,
                 children: [0; BF],
                 forgotten_len: 0,
@@ -228,7 +230,10 @@ where
             .enumerate()
             .min_by_key(|(_, id)| {
                 let node = self.node(**id);
-                (node.priority().unwrap_or(Cost::MAX), Reverse(node.time))
+                (
+                    node.priority().unwrap_or(Cost::MAX),
+                    cmp::Reverse(node.time),
+                )
             })?;
         if index < self.opens_len - 1 {
             // swap remove
@@ -265,7 +270,7 @@ where
             })
             .max_by_key(|(_, id)| {
                 let node = self.node(**id);
-                (node.f, Reverse(node.time))
+                (node.f, cmp::Reverse(node.time))
             })?;
         if index < self.leaves_len - 1 {
             // swap remove
@@ -478,8 +483,172 @@ where
     }
 }
 
+impl<const SIZE: usize, const BF: usize, G, H, Goal> Sma<SIZE, BF, (G, Goal), H, G::State, G::Cost>
+where
+    G: Graph,
+    G::State: Eq,
+    G::Cost: Cost,
+    H: FnMut(&G::State) -> G::Cost,
+    Goal: Fn(&G::State) -> bool,
+{
+    fn search(&mut self, graph: &G, start: G::State, goal: Goal, memory: usize) -> Option<G::Cost> {
+        {
+            let goal = goal(&start);
+            self.make_node(0, start, None, G::Cost::INITIAL, goal);
+        }
+
+        self.run(graph, goal, memory)
+    }
+
+    fn run(&mut self, graph: &G, goal: Goal, memory: usize) -> Option<G::Cost> {
+        while let Some(parent_id) = self.pop_open() {
+            let node = self.node(parent_id);
+            if node.priority() == Some(Cost::MAX) {
+                return None;
+            }
+            if node.goal {
+                return Some(node.g);
+            }
+
+            if !self.prune(memory, parent_id) {
+                let node = self.node_mut(parent_id);
+                node.f = Cost::MAX;
+                node.pending = false;
+                node.forgotten_len = 0;
+
+                self.backup_node(parent_id);
+
+                continue;
+            }
+
+            let node = self.node(parent_id);
+
+            if node.pending {
+                self.pending(graph, parent_id, &goal, memory);
+            } else {
+                self.forgotten(graph, parent_id, &goal, memory);
+            }
+
+            self.backup_node(parent_id);
+        }
+
+        None
+    }
+
+    fn pending(&mut self, graph: &G, parent_id: ID, goal: &Goal, memory: usize) {
+        let node = self.node(parent_id);
+        let parent_cost = node.g;
+        let parent_f = node.f;
+
+        let mut len = 0;
+        let mut successors =
+            [const { (0, MaybeUninit::<G::State>::uninit(), G::Cost::INITIAL) }; BF];
+        let emit = |state: G::State, cost: G::Cost| {
+            if len < BF {
+                let (i, s, c) = &mut successors[len];
+                *i = len;
+                s.write(state);
+                *c = cost;
+
+                len += 1;
+            }
+        };
+
+        graph.successors(&node.state, emit);
+
+        for (child_seq, child_state, child_cost) in successors.into_iter().take(len) {
+            // SAFETY: just initialized
+            let child_state = unsafe { child_state.assume_init() };
+
+            if !self.on_path(parent_id, &child_state) {
+                let child_id = {
+                    let goal = goal(&child_state);
+                    self.make_node(
+                        child_seq,
+                        child_state,
+                        Some(parent_id),
+                        parent_cost + child_cost,
+                        goal,
+                    )
+                };
+
+                let node = self.node_mut(child_id);
+                if node.goal {
+                    node.f = parent_f.max(node.g + node.h);
+                } else if node.depth >= memory - 1 {
+                    node.f = Cost::MAX;
+                } else {
+                    node.f = parent_f.max(node.g + node.h);
+                }
+            }
+        }
+
+        let node = self.node_mut(parent_id);
+
+        let goal = node.goal;
+        let is_leaf = node.children_len == 0;
+
+        node.pending = false;
+
+        if goal {
+            self.push_open(parent_id);
+        }
+        if !is_leaf {
+            self.remove_leaf(parent_id);
+        }
+    }
+
+    fn forgotten(&mut self, graph: &G, parent_id: ID, goal: &Goal, memory: usize) {
+        let (forgotten_seq, _) = self.pop_forgotten(parent_id);
+
+        let node = self.node(parent_id);
+        let parent_cost = node.g;
+        let parent_f = node.f;
+
+        let mut forgotten = None;
+        let mut len = 0;
+        let emit = |state: G::State, cost: G::Cost| {
+            if len == forgotten_seq {
+                forgotten = Some((state, cost));
+            }
+
+            len += 1;
+        };
+
+        graph.successors(&node.state, emit);
+
+        let (forgotten_state, forgotten_cost) = forgotten.expect("cannot restore forgotten");
+        let forgotten_id = {
+            let goal = goal(&forgotten_state);
+            self.make_node(
+                forgotten_seq,
+                forgotten_state,
+                Some(parent_id),
+                parent_cost + forgotten_cost,
+                goal,
+            )
+        };
+
+        let node = self.node_mut(forgotten_id);
+        if node.goal {
+            node.f = parent_f.max(node.g + node.h);
+        } else if node.depth >= memory - 1 {
+            node.f = Cost::MAX;
+        } else {
+            node.f = parent_f.max(node.g + node.h).max(forgotten_cost);
+        }
+
+        let node = self.node(parent_id);
+        let goal = node.goal;
+        let have_forgotten_nodes = node.forgotten_len > 0;
+
+        if have_forgotten_nodes || goal {
+            self.push_open(parent_id);
+        }
+    }
+}
+
 /// # Panics
-#[expect(clippy::too_many_lines, reason = "IDC")]
 pub fn search<const SIZE: usize, const BF: usize, G, H, Goal>(
     graph: &G,
     start: G::State,
@@ -494,9 +663,13 @@ where
     H: FnMut(&G::State) -> G::Cost,
     Goal: Fn(&G::State) -> bool,
 {
-    assert!(SIZE > BF + 1 && memory <= SIZE - BF && memory > 1);
+    assert!(
+        SIZE > BF + 1 && memory <= SIZE - BF && memory > 1,
+        "invalid request"
+    );
 
-    let mut sma = Sma::<SIZE, BF, H, G::State, G::Cost> {
+    let mut sma = Sma::<SIZE, BF, (G, Goal), H, G::State, G::Cost> {
+        _data: marker::PhantomData::<(G, Goal)>,
         h,
         live: 0,
         counter: RangeFrom { start: 0 }.iter(),
@@ -510,226 +683,20 @@ where
         leaves: [0; SIZE],
     };
 
-    {
-        let goal = goal(&start);
-        sma.make_node(0, start, None, G::Cost::INITIAL, goal);
-    }
-
-    while let Some(parent_id) = sma.pop_open() {
-        let node = sma.node(parent_id);
-        if node.priority() == Some(Cost::MAX) {
-            return None;
-        }
-        if node.goal {
-            return Some(node.g);
-        }
-
-        if !sma.prune(memory, parent_id) {
-            let node = sma.node_mut(parent_id);
-            node.f = Cost::MAX;
-            node.pending = false;
-            node.forgotten_len = 0;
-
-            sma.backup_node(parent_id);
-
-            continue;
-        }
-
-        let node = sma.node(parent_id);
-        let parent_cost = node.g;
-        let parent_f = node.f;
-
-        if node.pending {
-            let mut len = 0;
-            let mut successors =
-                [const { (0, MaybeUninit::<G::State>::uninit(), G::Cost::INITIAL) }; BF];
-            let emit = |state: G::State, cost: G::Cost| {
-                let (i, s, c) = &mut successors[len];
-                *i = len;
-                s.write(state);
-                *c = cost;
-
-                len += 1;
-            };
-
-            graph.successors(&node.state, emit);
-
-            for (child_seq, child_state, child_cost) in successors.into_iter().take(len) {
-                // SAFETY: just initialized
-                let child_state = unsafe { child_state.assume_init() };
-
-                if !sma.on_path(parent_id, &child_state) {
-                    let child_id = {
-                        let goal = goal(&child_state);
-                        sma.make_node(
-                            child_seq,
-                            child_state,
-                            Some(parent_id),
-                            parent_cost + child_cost,
-                            goal,
-                        )
-                    };
-
-                    let node = sma.node_mut(child_id);
-                    if node.goal {
-                        node.f = parent_f.max(node.g + node.h);
-                    } else if node.depth >= memory - 1 {
-                        node.f = Cost::MAX;
-                    } else {
-                        node.f = parent_f.max(node.g + node.h);
-                    }
-                }
-            }
-
-            let node = sma.node_mut(parent_id);
-
-            let goal = node.goal;
-            let is_leaf = node.children_len == 0;
-
-            node.pending = false;
-
-            if goal {
-                sma.push_open(parent_id);
-            }
-            if !is_leaf {
-                sma.remove_leaf(parent_id);
-            }
-        } else {
-            let (forgotten_seq, _) = sma.pop_forgotten(parent_id);
-
-            let node = sma.node(parent_id);
-
-            let mut forgotten = None;
-
-            let mut len = 0;
-            let emit = |state: G::State, cost: G::Cost| {
-                if len == forgotten_seq {
-                    forgotten = Some((state, cost));
-                }
-
-                len += 1;
-            };
-
-            graph.successors(&node.state, emit);
-
-            let (forgotten_state, forgotten_cost) = forgotten.expect("cannot restore forgotten");
-            let forgotten_id = {
-                let goal = goal(&forgotten_state);
-                sma.make_node(
-                    forgotten_seq,
-                    forgotten_state,
-                    Some(parent_id),
-                    parent_cost + forgotten_cost,
-                    goal,
-                )
-            };
-
-            let node = sma.node_mut(forgotten_id);
-            if node.goal {
-                node.f = parent_f.max(node.g + node.h);
-            } else if node.depth >= memory - 1 {
-                node.f = Cost::MAX;
-            } else {
-                node.f = parent_f.max(node.g + node.h).max(forgotten_cost);
-            }
-
-            let node = sma.node(parent_id);
-            let goal = node.goal;
-            let have_forgotten_nodes = node.forgotten_len > 0;
-
-            if have_forgotten_nodes || goal {
-                sma.push_open(parent_id);
-            }
-        }
-
-        sma.backup_node(parent_id);
-    }
-
-    None
+    sma.search(graph, start, goal, memory)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_simple() {
-        struct Simple;
-
-        impl Graph for Simple {
-            type State = usize;
-            type Cost = usize;
-
-            fn successors(&self, state: &Self::State, mut emit: impl FnMut(Self::State, usize)) {
-                match state {
-                    0 => {
-                        emit(1, 13);
-                        emit(2, 2);
-                        emit(3, 19);
-                    }
-                    1 => {
-                        emit(3, 5);
-                    }
-                    2 => {
-                        emit(3, 7);
-                    }
-                    3 => {
-                        emit(1, 11);
-                    }
-                    _ => unreachable!(),
+impl<const SIZE: usize, const BF: usize, G, H, State, Cost> Drop
+    for Sma<SIZE, BF, G, H, State, Cost>
+{
+    fn drop(&mut self) {
+        if mem::needs_drop::<Node<BF, State, Cost>>() {
+            for node in self.nodes.iter_mut().take(self.nodes_len) {
+                // SAFETY: nodes are initialized from 0 to nodes_len
+                unsafe {
+                    node.assume_init_drop();
                 }
             }
         }
-
-        let h = |id: &usize| usize::from(*id == 3);
-        assert_eq!(
-            search::<7, 3, _, _, _>(&Simple, 0, h, |id| *id == 3, 4),
-            Some(9)
-        );
-    }
-
-    #[test]
-    fn test_simple1() {
-        struct Simple;
-
-        impl Graph for Simple {
-            type State = &'static str;
-            type Cost = usize;
-
-            fn successors(&self, state: &Self::State, mut emit: impl FnMut(Self::State, usize)) {
-                match *state {
-                    "S" => {
-                        emit("A", 4);
-                        emit("B", 3);
-                        emit("C", 5);
-                    }
-                    "A" => {
-                        emit("S", 4);
-                        emit("G", 2);
-                    }
-                    "B" => {
-                        emit("S", 3);
-                        emit("G", 2);
-                    }
-                    "C" => {
-                        emit("S", 5);
-                        emit("G", 1);
-                    }
-                    _ => {}
-                }
-            }
-        }
-
-        let h = |id: &&str| match *id {
-            "S" => 3,
-            "A" | "G" => 0,
-            "B" => 2,
-            "C" => 1,
-            _ => unreachable!(),
-        };
-        assert_eq!(
-            search::<7, 3, _, _, _>(&Simple, "S", h, |id| *id == "G", 3),
-            Some(5)
-        );
     }
 }

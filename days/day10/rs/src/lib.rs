@@ -118,7 +118,10 @@ fn bfs_region(data: &str) -> u64 {
         .sum()
 }
 
-#[expect(clippy::cast_possible_truncation, reason = "(width, height) <= (100, 100)")]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "(width, height) <= (100, 100)"
+)]
 fn a_star_region(data: &str) -> u64 {
     let mut region = [0; { 100 * 100 }];
     let mut robots = Set::<_, { MAX_N_ROBOTS.next_power_of_two() }>::new();
@@ -237,22 +240,27 @@ fn a_star_region(data: &str) -> u64 {
         9 => a_star_n::<9>(&region, &shelter2robot, &distances, (width, height)),
         10 => a_star_n::<10>(&region, &shelter2robot, &distances, (width, height)),
         11 => a_star_n::<11>(&region, &shelter2robot, &distances, (width, height)),
-        12 => if false {
-            a_star_n::<12>(&region, &shelter2robot, &distances, (width, height))
-        } else {
-            sma_star_n::<SMA_SIZE, 12, SMA_MEMORY>(
-                &region,
-                &shelter2robot,
-                &distances,
-                (width, height),
-            )
+        12 => {
+            if false {
+                a_star_n::<12>(&region, &shelter2robot, &distances, (width, height))
+            } else {
+                sma_star_n::<SMA_SIZE, 12, SMA_MEMORY>(
+                    &region,
+                    &shelter2robot,
+                    &distances,
+                    (width, height),
+                )
+            }
         }
         _ => unreachable!(),
     }
 }
 
 #[inline(never)]
-#[expect(clippy::cast_possible_truncation, reason = "(width, height) <= (50, 50)")]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "(width, height) <= (50, 50)"
+)]
 fn a_star_n<const MAX_N_ROBOTS: usize>(
     region: &[u8],
     shelters: &[(u8, u8)],
@@ -331,7 +339,10 @@ fn a_star_n<const MAX_N_ROBOTS: usize>(
 }
 
 #[inline(never)]
-#[expect(clippy::cast_possible_truncation, reason = "(width, height) <= (50, 50)")]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "(width, height) <= (50, 50)"
+)]
 fn sma_star_n<const SIZE: usize, const MAX_N_ROBOTS: usize, const MEMORY: usize>(
     region: &[u8],
     shelters: &[(u8, u8)],
@@ -346,7 +357,6 @@ fn sma_star_n<const SIZE: usize, const MAX_N_ROBOTS: usize, const MEMORY: usize>
         region: &'a [u8],
         width: usize,
         height: usize,
-        emitted: core::sync::atomic::AtomicUsize,
     }
 
     impl<const MAX_N_ROBOTS: usize> Graph for Solve<'_, MAX_N_ROBOTS> {
@@ -375,9 +385,6 @@ fn sma_star_n<const SIZE: usize, const MAX_N_ROBOTS: usize, const MEMORY: usize>
                 }
 
                 emit(new_robots, 1);
-
-                self.emitted
-                    .fetch_add(1, core::sync::atomic::Ordering::Relaxed);
             }
         }
     }
@@ -404,7 +411,6 @@ fn sma_star_n<const SIZE: usize, const MAX_N_ROBOTS: usize, const MEMORY: usize>
         region,
         width,
         height,
-        emitted: core::sync::atomic::AtomicUsize::new(0),
     };
 
     let steps = search::<SIZE, 4, _, _, _>(&solve, shelters.clone(), h, goal, MEMORY);
